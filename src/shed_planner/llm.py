@@ -16,6 +16,7 @@ Either way chat() returns an object with .content, .tool_calls and .model_dump()
 
 import json
 import os
+import sys
 import time
 from dataclasses import dataclass, field
 
@@ -30,6 +31,7 @@ DEFAULT_FALLBACK_MODEL = "gemini-flash-lite-latest"  # lighter model, used when 
 RETRY_STATUS = {429, 500, 503}  # busy or temporary errors: worth trying again
 RETRY_WAITS = [3, 10, 20]  # seconds to wait before each retry of a model
 TIMEOUT_SECONDS = 120  # long answers with tools can take a while on a busy day
+CONNECT_TIMEOUT_SECONDS = 10  # but reaching the server must be quick, or the network is down
 TEMPERATURE = 0.2  # low: consistent answers, few inventions; not 0, so questions sound natural
 
 
@@ -168,7 +170,8 @@ def from_gemini_response(data: dict) -> GeminiMessage:
 
 def _post_gemini(url: str, body: dict, transport=None) -> httpx.Response:
     headers = {"x-goog-api-key": os.getenv("LLM_API_KEY", "").strip()}
-    with httpx.Client(timeout=TIMEOUT_SECONDS, transport=transport) as client:
+    timeout = httpx.Timeout(TIMEOUT_SECONDS, connect=CONNECT_TIMEOUT_SECONDS)
+    with httpx.Client(timeout=timeout, transport=transport) as client:
         return client.post(url, headers=headers, json=body)
 
 
@@ -193,11 +196,15 @@ def _chat_gemini(messages: list[dict], tools: list[dict] | None, transport=None,
         url = os.getenv("LLM_BASE_URL") or GEMINI_URL.format(model=model)
         for wait in [0] + RETRY_WAITS:
             if wait:
+                # say so on the console, so a long wait does not look like a hang
+                print(f"[llm] {last_error} - trying again in {wait} s", file=sys.stderr, flush=True)
                 sleep(wait)
             try:
                 response = _post_gemini(url, body, transport)
+            except httpx.ConnectError as error:  # no route to Google at all: retrying will not help
+                raise LLMError(f"Cannot connect to Gemini - check the internet connection ({error})") from error
             except httpx.TransportError as error:  # timeout or lost connection: worth retrying
-                last_error = f"Gemini ({model}): {type(error).__name__}: {error}"
+                last_error = f"Gemini ({model}): {type(error).__name__}"
                 continue
             if response.status_code == 200:
                 return from_gemini_response(response.json())

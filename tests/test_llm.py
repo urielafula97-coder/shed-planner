@@ -123,3 +123,21 @@ def test_timeout_is_retried(monkeypatch):
     message = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
                                transport=httpx.MockTransport(handler), sleep=lambda s: None)
     assert message.content == "תשובה" and len(calls) == 2
+
+
+def test_no_connection_fails_fast_with_a_clear_message(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        raise httpx.ConnectError("no route", request=request)
+
+    try:
+        llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                         transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    except llm.LLMError as error:
+        assert "internet" in str(error)
+    else:
+        raise AssertionError("expected LLMError")
+    assert len(calls) == 1
