@@ -31,6 +31,10 @@ SYSTEM_PROMPT = """\
 - רצפה: רצפת עץ (קורות ו-OSB), או שהמחסן עומד על משטח בטון קיים בלי רצפה.
 יש ברירות מחדל שאפשר להציע: עובי פאנל 5 ס"מ (אפשר גם 10), שיפוע גג 10%.
 הפאנלים נמכרים רק ברוחב 1 מ', בעובי 5 או 10 ס"מ, ובאורכים 2.7, 3 או 5 מ'. המשתמש חותך אותם בעצמו.
+שאל איזה אורך פאנלים מעדיף המשתמש, והסבר בקצרה את השיקול:
+- "הכי זול" (cheapest): לרוב פאנלים של 5 מ', שכל אחד נחתך לשתי חתיכות. פחות חומר ופחות כסף, אבל פאנל של 5 מ' קשה להוביל ברכב פרטי ולסחוב.
+- "קל להובלה" (easy_transport): פאנלים של 2.7 או 3 מ' בלבד, שנכנסים לרכב עם גגון או לנגרר קטן. בדרך כלל עולה קצת יותר.
+אם המשתמש לא יודע, חשב עם cheapest, ואחרי החישוב הצג את ההפרש במחיר בין שתי האפשרויות.
 שאל גם אם יש למשתמש ציוד בטיחות (כפפות עמידות לחיתוך, משקפי מגן, אוזניות). אם יש, include_safety_gear=false.
 
 כללים:
@@ -47,6 +51,10 @@ SYSTEM_PROMPT = """\
      שנמכרות בשוק (מוט 6 מ', לוח 1.22x2.44, אריזת 100). הסבר את זה במשפט או שניים, עם דוגמה אחת מהרשימה.
   3. תוכנית החיתוך: הכלי בחר אילו אורכי פאנל לקנות כך שהעלות הכי נמוכה, ואיך לחתוך כל פאנל.
      אמור למשתמש לחתוך לפי התוכנית שבטבלה, ולשמור את השאריות (למשל למילוי מעל הדלת).
+  3א. השוואת אורכי פאנלים: הכלי מחזיר panel_cost_by_preference. ציין כמה עולים הפאנלים בכל אחת משתי
+      האפשרויות ואת ההפרש, כדי שהמשתמש יחליט. אם long_panels_needed הוא true, הסבר שגם באפשרות "קל להובלה"
+      צריך פאנלים של 5 מ', כי יש חתיכה ארוכה מ-3 מ' (בדרך כלל הגג).
+  3ב. רזרבה: יש לפחות פאנל רזרבה אחד לקירות ואחד לגג, כי בבנייה עצמית יש יותר טעויות חיתוך.
   4. מה לבדוק בקנייה (תקנים): ציין את שתיים-שלוש הבדיקות החשובות מהשדה check_on_purchase.
   5. אזהרות היתר בנייה.
   6. תזכורת שהמחירים הם הערכה, ושכדאי לבקש הצעת מחיר מספק.
@@ -93,6 +101,8 @@ TOOLS = [
                     "windows": {"type": "array", "items": WINDOW_SCHEMA, "description": "Empty list for no windows"},
                     "floor": {"type": "string", "enum": ["osb_on_joists", "existing_slab"],
                               "description": "osb_on_joists = wooden floor; existing_slab = no floor, stands on concrete"},
+                    "panel_preference": {"type": "string", "enum": ["cheapest", "easy_transport"],
+                                         "description": "cheapest = lowest cost (often 5 m panels); easy_transport = 2.7/3 m panels where possible. Default cheapest"},
                     "include_safety_gear": {"type": "boolean",
                                             "description": "true unless the user already has safety gear. Default true"},
                 },
@@ -130,6 +140,9 @@ def summarize_for_llm(result: ShoppingList) -> dict:
              "why": line.note, "check_on_purchase": line.check_on_purchase}
             for line in result.lines
         ],
+        "panel_preference": result.spec.panel_preference,
+        "panel_cost_by_preference": result.panel_cost_by_preference,
+        "long_panels_needed": any(p.stock_length_m > load_rules()["easy_transport_max_m"] for p in result.panel_plan),
         "waste_percent_by_group": {
             "panels (spare panels)": waste["panels"], "profiles, flashings, joists": waste["bars"],
             "OSB boards": waste["sheets"], "screws, sealant, tapes": waste["consumables"],

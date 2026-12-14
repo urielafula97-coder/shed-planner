@@ -4,6 +4,10 @@
   "panel_cover_width_m": 1.0,
   "_panel_stock_note": "Panels (wall and roof) are sold only in these lengths, 1 m wide, 5 or 10 cm thick (project owner). They are cut on site.",
   "panel_stock_lengths_m": [2.7, 3.0, 5.0],
+  "_easy_transport_note": "panel_preference=easy_transport: buy only panels up to this length (easier to carry in a private car), except pieces that are longer.",
+  "easy_transport_max_m": 3.0,
+  "_min_spare_note": "Project owner: home DIY always has more mistakes, so at least this many spare panels for walls and for roof.",
+  "min_spare_panels": 1,
   "panel_length_round_up_m": 0.05,
 
   "roof_overhang_front_m": 0.15,

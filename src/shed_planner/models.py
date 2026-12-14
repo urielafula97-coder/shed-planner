@@ -56,6 +56,13 @@ class ShedSpec(BaseModel):
             "existing_slab = the shed stands on an existing concrete slab, no floor"
         ),
     )
+    panel_preference: Literal["cheapest", "easy_transport"] = Field(
+        default="cheapest",
+        description=(
+            "cheapest = buy the panel lengths with the lowest total cost (often 5 m panels); "
+            "easy_transport = only 2.7 m and 3 m panels where possible, easier to carry, may cost more"
+        ),
+    )
     include_safety_gear: bool = Field(
         default=True, description="Add safety gear (gloves, glasses, ear protection) to the list"
     )
@@ -103,4 +110,7 @@ class ShoppingList(BaseModel):
     total_price: float
     warnings: list[str]
     panel_plan: list[PanelCut]
+    panel_cost_by_preference: dict[str, float] = Field(
+        default_factory=dict, description="Panel cost under each panel_preference, to compare"
+    )
     price_note: str
