@@ -1,0 +1,36 @@
+{
+  "_about": "Fixed installation rules used by the calculator. Values marked 'estimate' are planning assumptions, not manufacturer data. Always confirm with the panel supplier.",
+
+  "panel_cover_width_m": 1.0,
+  "panel_length_round_up_m": 0.05,
+
+  "roof_overhang_front_m": 0.15,
+  "roof_overhang_back_m": 0.15,
+  "roof_overhang_side_m": 0.10,
+
+  "_max_roof_span_note": "estimate: max distance between roof supports for a light shed roof, by panel thickness in cm",
+  "max_roof_span_m": {"5": 2.0, "7.5": 2.6, "10": 3.2},
+
+  "_roof_screws_note": "3 fasteners per panel per support (Kingspan trapezoidal roof installation guides)",
+  "roof_screws_per_panel_per_support": 3,
+  "wall_screws_per_panel": 4,
+  "_stitch_note": "flashing stitching screws about every 450 mm (manufacturer verge-flashing guidance)",
+  "stitch_screw_spacing_m": 0.45,
+  "anchor_spacing_m": 0.5,
+
+  "floor_joist_spacing_m": 0.5,
+  "wood_screws_per_osb_sheet": 30,
+  "leveling_pad_spacing_m": 0.6,
+
+  "saw_kerf_m": 0.005,
+  "flashing_overlap_m": 0.1,
+  "waste_factor": 0.10,
+
+  "limits": {
+    "width_m": [1.0, 4.0],
+    "depth_m": [1.0, 4.0],
+    "height_m": [1.8, 2.6],
+    "roof_slope_percent": [5, 20],
+    "max_windows": 3
+  }
+}
