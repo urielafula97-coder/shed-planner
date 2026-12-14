@@ -16,6 +16,7 @@ Either way chat() returns an object with .content, .tool_calls and .model_dump()
 
 import json
 import os
+import time
 from dataclasses import dataclass, field
 
 import httpx
@@ -25,6 +26,9 @@ load_dotenv()
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODEL = {"gemini": "gemini-flash-latest", "openai": "gpt-4o-mini"}
+DEFAULT_FALLBACK_MODEL = "gemini-flash-lite-latest"  # lighter model, used when the main one is overloaded
+RETRY_STATUS = {429, 500, 503}  # busy or temporary errors: worth trying again
+RETRY_WAITS = [2, 5]  # seconds to wait before the 2nd and 3rd try of each model
 TEMPERATURE = 0.2  # low: consistent answers, few inventions; not 0, so questions sound natural
 
 
@@ -161,18 +165,40 @@ def from_gemini_response(data: dict) -> GeminiMessage:
     return GeminiMessage(content="".join(texts) or None, tool_calls=calls or None, parts=parts)
 
 
-def _chat_gemini(messages: list[dict], tools: list[dict] | None, transport=None) -> GeminiMessage:
-    url = os.getenv("LLM_BASE_URL") or GEMINI_URL.format(model=model_name())
+def _post_gemini(url: str, body: dict, transport=None) -> httpx.Response:
     headers = {"x-goog-api-key": os.getenv("LLM_API_KEY", "").strip()}
     with httpx.Client(timeout=60, transport=transport) as client:
-        response = client.post(url, headers=headers, json=to_gemini_request(messages, tools))
-    if response.status_code != 200:
-        try:
-            detail = response.json().get("error", {}).get("message", response.text)
-        except ValueError:
-            detail = response.text
-        raise LLMError(f"Gemini {response.status_code}: {detail}")
-    return from_gemini_response(response.json())
+        return client.post(url, headers=headers, json=body)
+
+
+def _error_text(response: httpx.Response) -> str:
+    try:
+        return response.json().get("error", {}).get("message", response.text)
+    except ValueError:
+        return response.text
+
+
+def _chat_gemini(messages: list[dict], tools: list[dict] | None, transport=None,
+                 sleep=time.sleep) -> GeminiMessage:
+    """Call Gemini. If the model is busy (429/500/503), wait and try again;
+    after that, try the fallback model. Other errors (bad key, bad request)
+    are raised at once, because trying again will not help."""
+    body = to_gemini_request(messages, tools)
+    fallback = os.getenv("LLM_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL).strip()
+    models = [model_name()] + ([fallback] if fallback and fallback != model_name() else [])
+    last_error = ""
+    for model in models:
+        url = os.getenv("LLM_BASE_URL") or GEMINI_URL.format(model=model)
+        for wait in [0] + RETRY_WAITS:
+            if wait:
+                sleep(wait)
+            response = _post_gemini(url, body, transport)
+            if response.status_code == 200:
+                return from_gemini_response(response.json())
+            last_error = f"Gemini {response.status_code} ({model}): {_error_text(response)}"
+            if response.status_code not in RETRY_STATUS:
+                raise LLMError(last_error)
+    raise LLMError(last_error + " (tried again and with the fallback model)")
 
 
 # ------------------------------------------------------------ connection check

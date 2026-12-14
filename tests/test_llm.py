@@ -71,3 +71,40 @@ def test_error_message_is_shown(monkeypatch):
         assert "400" in str(error) and "API key not valid" in str(error)
     else:
         raise AssertionError("expected LLMError")
+
+
+def test_busy_model_is_retried_then_fallback(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
+    monkeypatch.setenv("LLM_MODEL", "main-model")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "small-model")
+    urls = []
+
+    def handler(request):
+        urls.append(str(request.url))
+        if "main-model" in str(request.url):
+            return httpx.Response(503, json={"error": {"message": "high demand"}})
+        return httpx.Response(200, json=text_reply("תשובה"))
+
+    waits = []
+    message = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                               transport=httpx.MockTransport(handler), sleep=waits.append)
+    assert message.content == "תשובה"
+    assert sum("main-model" in u for u in urls) == 3      # first try + 2 retries
+    assert "small-model" in urls[-1]
+    assert waits == llm.RETRY_WAITS
+
+
+def test_bad_key_is_not_retried(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "bad")
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        return httpx.Response(400, json={"error": {"message": "API key not valid"}})
+
+    try:
+        llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                         transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    except llm.LLMError:
+        pass
+    assert len(calls) == 1
