@@ -27,9 +27,14 @@ load_dotenv()
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 DEFAULT_MODEL = {"gemini": "gemini-flash-latest", "openai": "gpt-4o-mini"}
-DEFAULT_FALLBACK_MODEL = "gemini-flash-lite-latest"  # lighter model, used when the main one is overloaded
-RETRY_STATUS = {429, 500, 503}  # busy or temporary errors: worth trying again
-RETRY_WAITS = [3, 10, 20]  # seconds to wait before each retry of a model
+# Models to switch to when the main one is busy or its quota is used up. On a free key
+# each model has its OWN daily quota, so switching gives more requests per day.
+# A name that does not exist (404) is simply skipped.
+DEFAULT_FALLBACK_MODELS = ["gemini-flash-lite-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"]
+DEFAULT_FALLBACK_MODEL = DEFAULT_FALLBACK_MODELS[0]
+RETRY_STATUS = {429, 500, 503}  # busy or temporary errors: worth trying another model
+SKIP_STATUS = {404}  # this model name does not exist (any more): skip it
+RETRY_WAITS = [3, 10, 20]  # seconds to wait before another round, only when ALL models were busy
 TIMEOUT_SECONDS = 120  # long answers with tools can take a while on a busy day
 CONNECT_TIMEOUT_SECONDS = 10  # but reaching the server must be quick, or the network is down
 TEMPERATURE = 0.2  # low: consistent answers, few inventions; not 0, so questions sound natural
@@ -189,41 +194,72 @@ def _daily_quota_used_up(error_text: str) -> bool:
     return "per day" in text or "perday" in text
 
 
+# Models that cannot be used until the program restarts: daily quota used up, or
+# the name does not exist. Later calls skip them at once instead of asking again.
+_unavailable: dict[str, str] = {}
+
+
+def model_chain() -> list[str]:
+    """The main model, then the fallbacks from .env (comma separated), then the defaults."""
+    extra = [m.strip() for m in os.getenv("LLM_FALLBACK_MODEL", "").split(",") if m.strip()]
+    chain: list[str] = []
+    for model in [model_name()] + extra + DEFAULT_FALLBACK_MODELS:
+        if model and model not in chain:
+            chain.append(model)
+    return chain
+
+
+def _log(text: str) -> None:
+    print(f"[llm] {text}", file=sys.stderr, flush=True)  # on the console, so waiting does not look like a hang
+
+
 def _chat_gemini(messages: list[dict], tools: list[dict] | None, transport=None,
                  sleep=time.sleep) -> GeminiMessage:
-    """Call Gemini. If the model is busy (429/500/503) or does not answer in
-    time, wait and try again;
-    after that, try the fallback model. Other errors (bad key, bad request)
-    are raised at once, because trying again will not help."""
+    """Call Gemini, switching models automatically.
+
+    Busy (429/500/503) or no answer in time: move AT ONCE to the next model.
+    Daily quota used up or model not found: remember it and skip it from now on.
+    Only when every model was busy in a round, wait a little and do another round.
+    Bad key, bad request or no internet: raise at once, another model will not help."""
     body = to_gemini_request(messages, tools)
-    fallback = os.getenv("LLM_FALLBACK_MODEL", DEFAULT_FALLBACK_MODEL).strip()
-    models = [model_name()] + ([fallback] if fallback and fallback != model_name() else [])
     last_error = ""
-    for model in models:
-        url = os.getenv("LLM_BASE_URL") or GEMINI_URL.format(model=model)
-        for wait in [0] + RETRY_WAITS:
-            if wait:
-                # say so on the console, so a long wait does not look like a hang
-                print(f"[llm] {last_error} - trying again in {wait} s", file=sys.stderr, flush=True)
-                sleep(wait)
+    for round_number, wait in enumerate([0] + RETRY_WAITS):
+        models = [m for m in model_chain() if m not in _unavailable]
+        if not models:
+            break
+        if wait:
+            _log(f"all models are busy - trying again in {wait} s")
+            sleep(wait)
+        for model in models:
+            url = os.getenv("LLM_BASE_URL") or GEMINI_URL.format(model=model)
             try:
                 response = _post_gemini(url, body, transport)
-            except httpx.ConnectError as error:  # no route to Google at all: retrying will not help
+            except httpx.ConnectError as error:  # no route to Google at all
                 raise LLMError(f"Cannot connect to Gemini - check the internet connection ({error})") from error
-            except httpx.TransportError as error:  # timeout or lost connection: worth retrying
+            except httpx.TransportError as error:  # timeout or lost connection: try the next model
                 last_error = f"Gemini ({model}): {type(error).__name__}"
+                _log(f"{last_error} - switching model")
                 continue
             if response.status_code == 200:
+                if model != model_chain()[0] or round_number:
+                    _log(f"answered by {model}")
                 return from_gemini_response(response.json())
             last_error = f"Gemini {response.status_code} ({model}): {_error_text(response)}"
-            if response.status_code not in RETRY_STATUS:
+            if response.status_code in SKIP_STATUS:
+                _unavailable[model] = "not found"
+                _log(f"model {model} not found - skipping it")
+            elif response.status_code == 429 and _daily_quota_used_up(last_error):
+                _unavailable[model] = "daily quota used up"
+                _log(f"daily quota of {model} is used up - switching model")
+            elif response.status_code in RETRY_STATUS:
+                _log(f"{model} is busy ({response.status_code}) - switching model")
+            else:
                 raise LLMError(last_error)
-            if _daily_quota_used_up(last_error):
-                # waiting seconds will not help: go straight to the next model
-                print(f"[llm] daily quota of {model} is used up - moving to the next model",
-                      file=sys.stderr, flush=True)
-                break
-    raise LLMError(last_error + " (tried again and with the fallback model)")
+    if not [m for m in model_chain() if m not in _unavailable]:
+        reasons = ", ".join(f"{m}: {r}" for m, r in _unavailable.items())
+        raise LLMError(f"No model can answer right now ({reasons}). "
+                       "Free quotas reset once a day; try again later. Last error: " + last_error)
+    raise LLMError(last_error + " (all models were busy, tried several rounds)")
 
 
 # ------------------------------------------------------------ connection check

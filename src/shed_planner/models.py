@@ -66,6 +66,13 @@ class ShedSpec(BaseModel):
     include_safety_gear: bool = Field(
         default=True, description="Add safety gear (gloves, glasses, ear protection) to the list"
     )
+    experience: Literal["beginner", "experienced"] = Field(
+        default="beginner",
+        description=(
+            "beginner = first build, larger waste margin; "
+            "experienced = has built with panels before, smaller waste margin (still at least 1 spare panel)"
+        ),
+    )
 
 
 class ShoppingLine(BaseModel):
@@ -115,5 +122,8 @@ class ShoppingList(BaseModel):
     )
     panel_cost_by_preference: dict[str, float] = Field(
         default_factory=dict, description="Panel cost under each panel_preference, to compare"
+    )
+    cost_by_experience: dict[str, float] = Field(
+        default_factory=dict, description="Total price under each experience level, to compare"
     )
     price_note: str

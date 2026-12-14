@@ -17,7 +17,7 @@ from .models import STAGE_NAMES_HE, ShedSpec, ShoppingList
 MAX_TOOL_ROUNDS = 4  # deterministic limit on the agent loop per user message
 MAX_HISTORY_MESSAGES = 40  # older turns are dropped to keep the context short and cheap
 
-SYSTEM_PROMPT = """\
+_SYSTEM_PROMPT_TEMPLATE = """\
 אתה "יועץ המחסן": עוזר שמתכנן רשימת קניות למחסן גינה מפאנל מבודד, לאנשים פרטיים שבונים בעצמם.
 אתה עוסק רק בסוג פרויקט אחד: מחסן מלבני מפאנל מבודד עם גג משופע לאחור, רצפה, דלת וחלונות, בלי יסודות.
 אם מבקשים פרויקט אחר, הסבר בנימוס שכרגע אתה מתמחה רק במחסן מפאנל.
@@ -36,6 +36,19 @@ SYSTEM_PROMPT = """\
 - "קל להובלה" (easy_transport): פאנלים של 2.7 או 3 מ' בלבד, שנכנסים לרכב עם גגון או לנגרר קטן. בדרך כלל עולה קצת יותר.
 אם המשתמש לא יודע, חשב עם cheapest, ואחרי החישוב הצג את ההפרש במחיר בין שתי האפשרויות.
 שאל גם אם יש למשתמש ציוד בטיחות (כפפות עמידות לחיתוך, משקפי מגן, אוזניות). אם יש, include_safety_gear=false.
+
+## ניסיון המשתמש ואחוז הפחת: להסביר ולשאול לפני החישוב
+אחוז הפחת (תוספת לטעויות חיתוך ולשאריות) תלוי בניסיון של מי שבונה. לפני הקריאה הראשונה ל-calculate_shopping_list:
+1. שאל אם המשתמש כבר בנה בעבר עם פאנלים או פח (experience).
+2. הסבר במילים פשוטות איך הכלי מחשב: קודם הכמות הנטו שהמחסן צריך בדיוק; אחר כך מוסיפים את אחוז הפחת
+   לפי סוג החומר; ובסוף מעגלים למעלה ליחידות שנמכרות בשוק (פאנל שלם, מוט 6 מ', לוח OSB שלם, אריזה).
+   ולכל מקרה יש לפחות פאנל רזרבה אחד לקירות ואחד לגג.
+3. הצג את שתי רמות הפחת (המספרים בדיוק מהטבלה למטה) ובקש מהמשתמש לבחור. אל תחשב לפני שבחר.
+   אם המשתמש כבר אמר שהוא מקצוען או בעל ניסיון, אל תשאל שוב: הצג לו את ההסבר והאחוזים, ובקש אישור.
+   אם הוא מבקש "בלי פחת" או "בלי רזרבה": הסבר שהפחת הנמוך ביותר הוא של רמת "בעל ניסיון", ושפאנל רזרבה
+   אחד נשאר תמיד, כי טעות חיתוך אחת בלי רזרבה מחייבת עוד נסיעה לספק (וזה בדיוק מה שהכלי בא למנוע).
+{experience_table}
+אחרי החישוב, הכלי מחזיר cost_by_experience: ציין כמה עולה המחסן בכל רמה ואת ההפרש.
 
 מגבלות שהכלי בודק (אמור אותן במדויק כשהמשתמש מבקש משהו מחוצה להן):
 רוחב ועומק 1 עד 4 מ'; גובה קיר קדמי 1.8 עד 2.6 מ'; שיפוע גג 5% עד 20%; עד 3 חלונות; עובי פאנל 5 או 10 ס"מ בלבד;
@@ -79,6 +92,19 @@ SYSTEM_PROMPT = """\
 ענה תמיד בעברית.
 """
 
+
+def _experience_table() -> str:
+    """The waste levels, written from rules.json, so the prompt never has other numbers."""
+    names = {"beginner": "מתחיל (בנייה ראשונה)", "experienced": "בעל ניסיון"}
+    rows = []
+    for level, w in calculator.load_rules()["waste_percent_by_experience"].items():
+        rows.append(f"- {names[level]} ({level}): פאנלים {w['panels']:g}%, פרופילים וקורות {w['bars']:g}%, "
+                    f"לוחות OSB {w['sheets']:g}%, ברגים, סיליקון וסרטים {w['consumables']:g}%")
+    return "\n".join(rows)
+
+
+SYSTEM_PROMPT = _SYSTEM_PROMPT_TEMPLATE.replace("{experience_table}", _experience_table())
+
 WINDOW_SCHEMA = {
     "type": "object",
     "properties": {
@@ -117,8 +143,11 @@ TOOLS = [
                                          "description": "cheapest = lowest cost (often 5 m panels); easy_transport = 2.7/3 m panels where possible. Default cheapest"},
                     "include_safety_gear": {"type": "boolean",
                                             "description": "true unless the user already has safety gear. Default true"},
+                    "experience": {"type": "string", "enum": ["beginner", "experienced"],
+                                   "description": "The level the user chose after the waste was explained. "
+                                                  "beginner = bigger waste margin, experienced = smaller"},
                 },
-                "required": ["width_m", "depth_m", "height_m", "door", "windows", "floor"],
+                "required": ["width_m", "depth_m", "height_m", "door", "windows", "floor", "experience"],
             },
         },
     },
@@ -142,7 +171,7 @@ TOOLS = [
 
 def summarize_for_llm(result: ShoppingList) -> dict:
     """A compact version of the result for the LLM's context."""
-    waste = load_rules()["waste_percent"]
+    waste = calculator.waste_percent(result.spec.experience)
     return {
         "ok": True,
         "total_price_ils": result.total_price,
@@ -155,6 +184,8 @@ def summarize_for_llm(result: ShoppingList) -> dict:
         "panel_preference": result.spec.panel_preference,
         "panel_cost_by_preference": result.panel_cost_by_preference,
         "easy_transport_still_needs_5m_panels": result.easy_transport_needs_long_panels,
+        "experience": result.spec.experience,
+        "cost_by_experience": result.cost_by_experience,
         "waste_percent_by_group": {
             "panels (spare panels)": waste["panels"], "profiles, flashings, joists": waste["bars"],
             "OSB boards": waste["sheets"], "screws, sealant, tapes": waste["consumables"],

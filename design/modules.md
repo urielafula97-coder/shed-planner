@@ -32,11 +32,12 @@ Modules used by scenario 1 are marked with (S1).
 ```python
 # models.py
 class ShedSpec(BaseModel): width_m, depth_m, height_m, roof_slope_percent,
-    panel_thickness_cm, door, windows, floor, include_safety_gear
+    panel_thickness_cm, door, windows, floor, panel_preference, include_safety_gear,
+    experience   # beginner / experienced: chooses the waste level
 class ShoppingLine(BaseModel): stage, item_id, name, net_quantity, quantity,
     unit, waste_percent, unit_price, total_price, note, check_on_purchase
 class ShoppingList(BaseModel): spec, lines, stage_totals, total_price,
-    warnings, panel_plan   # panel_plan = PanelCut: which stock lengths to buy and how to cut
+    warnings, panel_plan, panel_cost_by_preference, cost_by_experience   # panel_plan = PanelCut: which stock lengths to buy and how to cut
 
 # calculator.py
 def validate(spec: ShedSpec) -> list[str]            # empty list = valid

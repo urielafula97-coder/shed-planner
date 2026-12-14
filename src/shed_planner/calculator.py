@@ -166,13 +166,18 @@ def validate(spec: ShedSpec) -> list[str]:
 # ------------------------------------------------------------ calculation
 
 
+def waste_percent(experience: str = "beginner") -> dict[str, float]:
+    """Waste and mistake margin per waste group, for the user's experience level."""
+    return load_rules()["waste_percent_by_experience"][experience]
+
+
 class _ListBuilder:
     """Collects shopping lines. Turns a NET quantity (what the shed needs) into
     a BUY quantity: net + the waste margin of the item's group, rounded up to
     whole sale units."""
 
-    def __init__(self) -> None:
-        self.waste = load_rules()["waste_percent"]
+    def __init__(self, experience: str = "beginner") -> None:
+        self.waste = waste_percent(experience)
         self.lines: list[ShoppingLine] = []
 
     def add(self, item_id: str, net: float, note: str = "", buy: float | None = None) -> None:
@@ -301,7 +306,7 @@ def calculate(spec: ShedSpec, compare_panels: bool = True) -> ShoppingList:
     H_back = back_height(spec)
     rise = H - H_back
 
-    out = _ListBuilder()
+    out = _ListBuilder(spec.experience)
     add = out.add
 
     # ---- Before starting: safety gear
@@ -408,6 +413,11 @@ def calculate(spec: ShedSpec, compare_panels: bool = True) -> ShoppingList:
         price_note=note,
     )
     if compare_panels:
+        result.cost_by_experience[spec.experience] = result.total_price
+        for level in ("beginner", "experienced"):
+            if level != spec.experience:
+                alt = calculate(spec.model_copy(update={"experience": level}), compare_panels=False)
+                result.cost_by_experience[level] = alt.total_price
         result.panel_cost_by_preference[pref] = panel_cost(result)
         easy = result
         for other in ("cheapest", "easy_transport"):

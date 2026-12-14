@@ -23,7 +23,9 @@ installation and safety questions from a fixed installation guide.
 | Validating the specification (dimensions, door fits in wall) | Ordinary code (not AI) |
 | Computing quantities, rounding to sale units, cutting bars, cost | Ordinary code (not AI), called as a tool |
 | Choosing which stock panel lengths to buy (2.7, 3, 5 m) and how to cut them, at the lowest cost | Ordinary code (not AI) |
-| Adding a waste and mistake margin per material group (panels 5% as spare panels, bars and boards 10%, consumables 15%) and showing "net" vs "to buy" | Ordinary code (not AI), part of the tool |
+| Adding a waste and mistake margin per material group, by the user's experience (beginner: panels 5%, bars and boards 10%, consumables 15%; experienced: 3% / 5% / 10%; always at least 1 spare panel), and showing "net" vs "to buy" | Ordinary code (not AI), part of the tool |
+| Explaining the calculation and the two waste levels, and asking the user to choose BEFORE calculating | LLM (conversation), numbers taken from rules.json |
+| Switching to another Gemini model at once when one is busy or out of daily quota | Ordinary code in llm.py |
 | Telling the user what to check when buying (Israeli and European product standards) and adding safety gear | Fixed catalog data (ordinary code); the LLM explains it |
 | Checking permit-exemption limits (area, height) | Ordinary code (not AI), called as a tool |
 | Answering installation, safety and permit questions from the fixed guide | Retrieval as a tool (keyword search), LLM call |

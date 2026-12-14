@@ -45,6 +45,11 @@ def render(result: ShoppingList | None):
           + (" (נבחר)" if k == result.spec.panel_preference else "")
           for k, v in sorted(result.panel_cost_by_preference.items())],
         "",
+        "### רמת ניסיון ואחוז פחת: השוואת מחיר כולל",
+        *[f"- {'מתחיל' if k == 'beginner' else 'בעל ניסיון'}: {v:,.0f} ₪"
+          + (" (נבחר)" if k == result.spec.experience else "")
+          for k, v in sorted(result.cost_by_experience.items())],
+        "",
         "### היתר בנייה",
         *[f"- {w}" for w in result.warnings],
         "",
@@ -102,7 +107,7 @@ def on_reset():
 
 
 def on_manual(width, depth, height, slope, thickness, door, floor, small, large, safety=True,
-              preference="הכי זול"):
+              preference="הכי זול", experience="מתחיל"):
     windows = [Window(size="small", wall="left")] * int(small or 0) + \
               [Window(size="large", wall="right")] * int(large or 0)
     spec = ShedSpec(
@@ -113,6 +118,7 @@ def on_manual(width, depth, height, slope, thickness, door, floor, small, large,
         windows=windows,
         include_safety_gear=bool(safety),
         panel_preference="easy_transport" if str(preference).startswith("קל") else "cheapest",
+        experience="experienced" if str(experience).startswith("בעל") else "beginner",
     )
     try:
         return render(calculator.calculate(spec))
@@ -188,11 +194,13 @@ def build() -> gr.Blocks:
                     large = gr.Number(0, precision=0, label="חלונות גדולים 100x60")
                     preference = gr.Radio(["הכי זול (לרוב פאנלים של 5 מ')", "קל להובלה (פאנלים של 2.7-3 מ')"],
                                           value="הכי זול (לרוב פאנלים של 5 מ')", label="אורך פאנלים")
+                    experience = gr.Radio(["מתחיל (פחת גבוה יותר)", "בעל ניסיון (פחת נמוך יותר)"],
+                                          value="מתחיל (פחת גבוה יותר)", label="ניסיון בבנייה עם פאנלים")
                     safety = gr.Checkbox(True, label="להוסיף ציוד בטיחות (כפפות, משקפיים, אוזניות)")
                     calc = gr.Button("חשב רשימת קניות", variant="primary")
                 with gr.Column(scale=2):
                     manual_outputs = result_panel()
-            calc.click(on_manual, [width, depth, height, slope, thickness, door, floor, small, large, safety, preference],
+            calc.click(on_manual, [width, depth, height, slope, thickness, door, floor, small, large, safety, preference, experience],
                        manual_outputs)
 
         with gr.Tab("מדריך התקנה"):

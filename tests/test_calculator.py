@@ -139,3 +139,23 @@ def test_regulations():
     big = ShedSpec(width_m=3, depth_m=3, height_m=2.5, floor="existing_slab")
     warnings = regulations.check(big)
     assert any("9.0" in w for w in warnings) and any("נדרש היתר" in w for w in warnings)
+
+
+def test_experienced_user_gets_a_smaller_margin_but_keeps_a_spare_panel():
+    base = dict(width_m=3, depth_m=2, height_m=2.1, door="single", windows=[])
+    beginner = calculator.calculate(ShedSpec(**base, experience="beginner"))
+    expert = calculator.calculate(ShedSpec(**base, experience="experienced"))
+    buy = {l.item_id: l.quantity for l in beginner.lines}
+    for line in expert.lines:
+        assert line.quantity <= buy.get(line.item_id, line.quantity)
+    spares = [p for p in expert.panel_plan if not p.cuts_m]
+    assert spares and all(p.count >= 1 for p in spares)
+    assert set(expert.cost_by_experience) == {"beginner", "experienced"}
+    assert expert.cost_by_experience["experienced"] <= expert.cost_by_experience["beginner"]
+
+
+def test_prompt_shows_the_waste_numbers_from_rules():
+    from shed_planner.assistant import SYSTEM_PROMPT
+    from shed_planner.catalog import load_rules
+    for level in load_rules()["waste_percent_by_experience"].values():
+        assert f"פאנלים {level['panels']:g}%" in SYSTEM_PROMPT

@@ -4,8 +4,19 @@ import json
 
 import httpx
 
+import pytest
+
 from shed_planner import llm
 from shed_planner.assistant import TOOLS, Assistant
+
+
+@pytest.fixture(autouse=True)
+def fresh_models(monkeypatch):
+    """Each test starts with every model available and no LLM_BASE_URL."""
+    llm._unavailable.clear()
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    yield
+    llm._unavailable.clear()
 
 
 def fake_gemini(replies, seen):
@@ -73,7 +84,7 @@ def test_error_message_is_shown(monkeypatch):
         raise AssertionError("expected LLMError")
 
 
-def test_busy_model_is_retried_then_fallback(monkeypatch):
+def test_busy_model_switches_to_fallback_at_once(monkeypatch):
     monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
     monkeypatch.setenv("LLM_MODEL", "main-model")
     monkeypatch.setenv("LLM_FALLBACK_MODEL", "small-model")
@@ -89,9 +100,42 @@ def test_busy_model_is_retried_then_fallback(monkeypatch):
     message = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
                                transport=httpx.MockTransport(handler), sleep=waits.append)
     assert message.content == "תשובה"
-    assert sum("main-model" in u for u in urls) == 1 + len(llm.RETRY_WAITS)
-    assert "small-model" in urls[-1]
-    assert waits == llm.RETRY_WAITS
+    assert len(urls) == 2 and "small-model" in urls[-1]
+    assert waits == []  # no waiting while another model can answer
+
+
+def test_waits_only_when_all_models_are_busy(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
+    monkeypatch.setattr(llm, "DEFAULT_FALLBACK_MODELS", ["small-model"])
+    monkeypatch.setenv("LLM_MODEL", "main-model")
+    monkeypatch.delenv("LLM_FALLBACK_MODEL", raising=False)
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) <= 2:  # first round: both busy
+            return httpx.Response(503, json={"error": {"message": "high demand"}})
+        return httpx.Response(200, json=text_reply("תשובה"))
+
+    waits = []
+    message = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                               transport=httpx.MockTransport(handler), sleep=waits.append)
+    assert message.content == "תשובה" and waits == [llm.RETRY_WAITS[0]]
+
+
+def test_missing_model_is_skipped(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
+    monkeypatch.setenv("LLM_MODEL", "old-model")
+    monkeypatch.setenv("LLM_FALLBACK_MODEL", "small-model")
+
+    def handler(request):
+        if "old-model" in str(request.url):
+            return httpx.Response(404, json={"error": {"message": "not found"}})
+        return httpx.Response(200, json=text_reply("תשובה"))
+
+    message = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                               transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    assert message.content == "תשובה" and "old-model" in llm._unavailable
 
 
 def test_bad_key_is_not_retried(monkeypatch):
@@ -161,3 +205,8 @@ def test_daily_quota_moves_to_fallback_without_waiting(monkeypatch):
                               transport=httpx.MockTransport(handler), sleep=waits.append)
     assert answer.content == "OK"
     assert len(urls) == 2 and waits == []
+    # the next call does not ask the used-up model again
+    urls.clear()
+    llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                     transport=httpx.MockTransport(handler), sleep=waits.append)
+    assert len(urls) == 1 and "lite" in urls[0]
