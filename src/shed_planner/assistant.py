@@ -14,6 +14,7 @@ from . import calculator, guide, llm
 from .models import STAGE_NAMES_HE, ShedSpec, ShoppingList
 
 MAX_TOOL_ROUNDS = 4  # deterministic limit on the agent loop per user message
+MAX_HISTORY_MESSAGES = 40  # older turns are dropped to keep the context short and cheap
 
 SYSTEM_PROMPT = """\
 אתה "יועץ המחסן": עוזר שמתכנן רשימת קניות למחסן גינה מפאנל מבודד, לאנשים פרטיים שבונים בעצמם.
@@ -158,11 +159,25 @@ class Assistant:
             return self._search_guide(args)
         return {"ok": False, "errors": [f"unknown tool {name}"]}
 
+    # ---- history
+
+    def _trim_history(self) -> None:
+        """Keep the system prompt and the most recent messages. Cut only at a
+        user message, so a tool call is never separated from its result."""
+        history = self.messages[1:]
+        if len(history) <= MAX_HISTORY_MESSAGES:
+            return
+        start = len(history) - MAX_HISTORY_MESSAGES
+        while start < len(history) and history[start]["role"] != "user":
+            start += 1
+        self.messages = [self.messages[0]] + history[start:]
+
     # ---- the agent loop
 
     def send(self, user_message: str) -> str:
         """Add the user's message, run the bounded agent loop, return the reply."""
         self.messages.append({"role": "user", "content": user_message})
+        self._trim_history()
         for _ in range(MAX_TOOL_ROUNDS):
             message = self._chat(self.messages, TOOLS)
             self.messages.append(_as_dict(message))

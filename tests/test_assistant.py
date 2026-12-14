@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace
 
 from shed_planner import guide
-from shed_planner.assistant import MAX_TOOL_ROUNDS, Assistant
+from shed_planner.assistant import MAX_HISTORY_MESSAGES, MAX_TOOL_ROUNDS, Assistant
 
 
 def text(content):
@@ -81,3 +81,14 @@ def test_guide_search_finds_right_sections():
     assert guide.search("איך חותכים פאנל")[0].title == "חיתוך פאנלים"
     assert guide.search("צריך היתר")[0].title == "פטור מהיתר בנייה"
     assert guide.search("בטיחות")[0].title == "בטיחות"
+
+
+def test_long_history_is_trimmed_at_a_user_message():
+    turns = MAX_HISTORY_MESSAGES  # each turn adds 2 messages
+    fake = FakeLLM(*[text(f"תשובה {i}") for i in range(turns)])
+    assistant = Assistant(chat_fn=fake)
+    for i in range(turns):
+        assistant.send(f"הודעה {i}")
+    assert assistant.messages[0]["role"] == "system"
+    assert assistant.messages[1]["role"] == "user"
+    assert len(assistant.messages) - 1 <= MAX_HISTORY_MESSAGES + 1
