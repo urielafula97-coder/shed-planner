@@ -12,7 +12,8 @@ estimated cost, plus permit warnings if relevant.
 
 | Free-text input | Expected specification | Expected result |
 | --- | --- | --- |
-| "I want a shed 2 by 3 meters, 2 meters high, one door and one small window, with a wooden floor" | width 3, depth 2, height 2.0, single door, one 60x60 window, OSB floor | List with 5 stages. Area 6 m², within the permit exemption. |
+| "I want a shed 2 by 3 meters, 2.1 meters high, one door and one small window, with a wooden floor" | width 3, depth 2, height 2.1, single door, one 60x60 window, OSB floor | List with 5 stages. Area 6 m², within the area limit; total height about 2.27 m, allowed only as a sloped roof (warning). |
+| "Shed 3 by 2, exactly 2 meters high, one door" | height 2.0 | The calculator rejects it: a 2.0 m door needs a 2.05 m wall. The assistant explains and asks for a new height. |
 | "Small shed for garden tools, 1.5 x 1.5" | width 1.5, depth 1.5, missing: height, door, windows, floor | The assistant asks about height, door, windows and floor before computing. |
 | "Shed 3 x 3 meters, 2.5 high, double door, no windows, it stands on an existing concrete slab" | width 3, depth 3, height 2.5, double door, no windows, no floor | List with 4 stages (no floor). Warnings: area above 6 m² and height above the limit, a permit is needed. |
 
