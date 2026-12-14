@@ -10,7 +10,7 @@ Modules used by scenario 1 are marked with (S1).
 | `calculator.py` (S1) | Ordinary code. Validates a `ShedSpec` and computes a `ShoppingList`. |
 | `regulations.py` (S1) | Ordinary code. Checks permit-exemption limits and returns warnings. |
 | `guide.py` | Ordinary code. Keyword search over the fixed installation guide (`knowledge/guide_he.md`). |
-| `llm.py` (S1) | The only module that talks to the LLM provider. Reads settings from `.env`. |
+| `llm.py` (S1) | The only module that talks to the LLM provider. Reads settings from `.env`. Speaks the Chat Completions format to the rest of the code; by default converts it to the native Gemini API (new "AQ." keys are rejected by Gemini's OpenAI-compatible endpoint). |
 | `assistant.py` (S1) | Conversation state, system prompt, tool definitions and the bounded agent loop. |
 | `app.py` (S1) | Gradio user interface. Knows nothing about the LLM except `Assistant`. |
 

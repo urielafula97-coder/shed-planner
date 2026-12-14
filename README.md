@@ -26,8 +26,10 @@ To use real prices, edit `catalog.json`. No code change is needed.
 
 1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/).
 2. Copy `.env.example` to `.env` and put an API key in `LLM_API_KEY`.
-   The default provider is Google Gemini (free key from Google AI Studio).
-   Any provider with a Chat Completions API works: set `LLM_BASE_URL` and `LLM_MODEL`.
+   The default provider is the native Google Gemini API (free key from Google AI Studio;
+   works with the new keys that start with `AQ.`). For a Chat Completions provider such as
+   OpenAI, set `LLM_PROVIDER=openai`, `LLM_MODEL` and, if needed, `LLM_BASE_URL`.
+   Check the connection with `uv run shed-planner-check`.
 3. Run:
 
 ```bash

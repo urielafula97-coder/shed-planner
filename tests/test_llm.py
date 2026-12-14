@@ -1,0 +1,73 @@
+"""Tests for the Gemini adapter in llm.py, with a fake HTTP server (no key needed)."""
+
+import json
+
+import httpx
+
+from shed_planner import llm
+from shed_planner.assistant import TOOLS, Assistant
+
+
+def fake_gemini(replies, seen):
+    """An httpx transport that answers like Gemini, recording each request."""
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append({"headers": dict(request.headers), "body": json.loads(request.content)})
+        return httpx.Response(200, json=replies.pop(0))
+    return httpx.MockTransport(handler)
+
+
+def text_reply(text):
+    return {"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}}]}
+
+
+def call_reply(name, args):
+    return {"candidates": [{"content": {"role": "model", "parts": [
+        {"functionCall": {"name": name, "args": args}, "thoughtSignature": "sig-123"}]}}]}
+
+
+def test_key_goes_in_x_goog_api_key_header_only(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
+    seen = []
+    message = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                               transport=fake_gemini([text_reply("שלום")], seen))
+    assert message.content == "שלום" and message.tool_calls is None
+    headers = seen[0]["headers"]
+    assert headers["x-goog-api-key"] == "AQ.test-key"
+    assert "authorization" not in headers          # one credential only
+
+
+def test_request_conversion():
+    body = llm.to_gemini_request(
+        [{"role": "system", "content": "sys"}, {"role": "user", "content": "q"}], TOOLS)
+    assert body["systemInstruction"]["parts"][0]["text"] == "sys"
+    assert body["contents"] == [{"role": "user", "parts": [{"text": "q"}]}]
+    names = [f["name"] for f in body["tools"][0]["functionDeclarations"]]
+    assert names == ["calculate_shopping_list", "search_guide"]
+    assert body["generationConfig"]["temperature"] == llm.TEMPERATURE
+
+
+def test_full_tool_round_trip_keeps_thought_signature(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
+    spec = {"width_m": 3, "depth_m": 2, "height_m": 2.1, "door": "single",
+            "windows": [], "floor": "osb_on_joists"}
+    seen = []
+    transport = fake_gemini([call_reply("calculate_shopping_list", spec), text_reply("סיכום")], seen)
+    assistant = Assistant(chat_fn=lambda m, t: llm._chat_gemini(m, t, transport=transport))
+    assert assistant.send("מחסן 3 על 2") == "סיכום"
+    assert assistant.last_list is not None
+    second = seen[1]["body"]["contents"]
+    assert second[1]["parts"][0]["thoughtSignature"] == "sig-123"      # sent back unchanged
+    response = second[2]["parts"][0]["functionResponse"]
+    assert response["name"] == "calculate_shopping_list" and response["response"]["ok"] is True
+
+
+def test_error_message_is_shown(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "bad")
+    transport = httpx.MockTransport(lambda r: httpx.Response(
+        400, json={"error": {"message": "API key not valid"}}))
+    try:
+        llm._chat_gemini([{"role": "user", "content": "hi"}], None, transport=transport)
+    except llm.LLMError as error:
+        assert "400" in str(error) and "API key not valid" in str(error)
+    else:
+        raise AssertionError("expected LLMError")

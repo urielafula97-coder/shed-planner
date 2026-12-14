@@ -18,7 +18,13 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 הקובץ `.env` לא נשלח ל-GitHub (הוא ב-`.gitignore`), כך שהמפתח נשאר אצלכם.
 
-## 3. הרצה
+## 3. בדיקת החיבור למודל
+```powershell
+uv run shed-planner-check
+```
+אם הכול תקין, יודפס `OK, the model answered: OK`. אחרת תודפס השגיאה המלאה מ-Google.
+
+## 4. הרצה
 בתוך תיקיית הפרויקט:
 ```powershell
 uv sync
@@ -33,7 +39,7 @@ uv run python evals/run_eval.py
 ```
 הפקודה הראשונה בודקת את הקוד בלי AI. השנייה בודקת את ה-AI עם המפתח שלכם, ומדפיסה כמה מקרים עברו.
 
-## 4. העלאה ל-GitHub
+## 5. העלאה ל-GitHub
 1. פתחו חשבון ב-https://github.com וצרו מאגר ריק חדש בשם `shed-planner` (בלי README).
 2. בתיקיית הפרויקט:
 ```powershell
@@ -46,5 +52,5 @@ git push -u origin main
 ```
 השורה עם `rebase` מעדכנת את כל ה-commits כך שיופיעו על שמכם (כרגע הם רשומים על שם זמני).
 
-## 5. עדכון מחירים אמיתיים
+## 6. עדכון מחירים אמיתיים
 המחירים בקטלוג הם הערכה. כדי לעדכן: בקשו הצעת מחיר מספק פאנלים, ושנו את השדה `price` של כל פריט בקובץ `knowledge/catalog.json`. בסיום שנו את `"_price_source": "estimate"` ל-`"supplier"`.
