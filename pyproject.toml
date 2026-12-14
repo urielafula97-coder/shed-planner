@@ -1,0 +1,29 @@
+[project]
+name = "shed-planner"
+version = "0.1.0"
+description = "AI assistant that plans the shopping list for an insulated-panel garden shed"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "gradio>=5.0",
+    "openai>=1.50",
+    "pydantic>=2.7",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/shed_planner"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[project.scripts]
+shed-planner = "shed_planner.app:main"

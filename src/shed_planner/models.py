@@ -1,0 +1,90 @@
+"""Shared types used by all modules. No logic lives here."""
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+PanelThickness = Literal["5", "7.5", "10"]
+Stage = Literal["floor", "walls", "roof", "openings", "sealing"]
+
+STAGE_ORDER: list[Stage] = ["floor", "walls", "roof", "openings", "sealing"]
+STAGE_NAMES_HE: dict[str, str] = {
+    "floor": "שלב 1: רצפה",
+    "walls": "שלב 2: קירות",
+    "roof": "שלב 3: גג",
+    "openings": "שלב 4: דלת וחלונות",
+    "sealing": "שלב 5: איטום וגימור",
+}
+
+
+class Window(BaseModel):
+    """One window. The size is chosen from the catalog."""
+
+    size: Literal["small", "large"] = Field(
+        description="small = 60x60 cm, large = 100x60 cm"
+    )
+    wall: Literal["front", "back", "left", "right"] = Field(
+        default="left", description="Which wall the window is in"
+    )
+
+
+class ShedSpec(BaseModel):
+    """Complete specification of a mono-pitch insulated-panel shed.
+
+    Width is the front wall (the wall with the door). Depth is the side walls.
+    Height is the height of the front (higher) wall; the roof slopes to the back.
+    """
+
+    width_m: float = Field(description="Front wall length in meters (the door wall)")
+    depth_m: float = Field(description="Side wall length in meters")
+    height_m: float = Field(description="Front wall height in meters")
+    roof_slope_percent: float = Field(
+        default=10, description="Roof slope toward the back, in percent (5-20)"
+    )
+    panel_thickness_cm: PanelThickness = Field(
+        default="5", description="Panel thickness in cm: 5, 7.5 or 10"
+    )
+    door: Literal["single", "double"] = Field(
+        default="single", description="single = 90x200 cm, double = 160x200 cm"
+    )
+    windows: list[Window] = Field(default_factory=list)
+    floor: Literal["osb_on_joists", "existing_slab"] = Field(
+        default="osb_on_joists",
+        description=(
+            "osb_on_joists = wooden floor (joists + OSB boards); "
+            "existing_slab = the shed stands on an existing concrete slab, no floor"
+        ),
+    )
+
+
+class ShoppingLine(BaseModel):
+    """One line of the shopping list."""
+
+    stage: Stage
+    item_id: str
+    name: str
+    quantity: float
+    unit: str
+    unit_price: float
+    total_price: float
+    note: str = ""
+
+
+class PanelPiece(BaseModel):
+    """Panels to order from the supplier, grouped by use and length."""
+
+    use: str
+    count: int
+    length_m: float
+
+
+class ShoppingList(BaseModel):
+    """The calculator's result."""
+
+    spec: ShedSpec
+    lines: list[ShoppingLine]
+    stage_totals: dict[str, float]
+    total_price: float
+    warnings: list[str]
+    panel_pieces: list[PanelPiece]
+    price_note: str
