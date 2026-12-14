@@ -16,27 +16,40 @@ def scenario_1():
     return ShedSpec(width_m=3, depth_m=2, height_m=2.1, windows=[Window(size="small", wall="left")])
 
 
-def test_wall_panels(scenario_1):
+def test_wall_panels_cutting_plan(scenario_1):
     result = calculator.calculate(scenario_1)
-    pieces = {p.use: (p.count, p.length_m) for p in result.panel_pieces}
-    assert pieces["קיר קדמי"] == (3, 2.1)          # 3 m wide / 1 m cover
-    assert pieces["קיר אחורי"] == (3, 1.9)          # 2.1 - 2 m * 10%
-    assert pieces["קירות צד (נחתכים באלכסון)"] == (4, 2.1)  # (2 - 0.1) / 1 -> 2 per side
-    line = next(l for l in result.lines if l.item_id == "wall_panel_5")
-    assert line.net_quantity == pytest.approx(3 * 2.1 + 3 * 1.9 + 4 * 2.1)
-    # 10 panels x 5% = 0.5 -> 1 spare panel of the longest length (2.1 m)
-    assert pieces["רזרבה לקירות (למקרה של טעות בחיתוך)"] == (1, 2.1)
-    assert line.quantity == pytest.approx(line.net_quantity + 2.1)
-    assert line.unit_price == 65
+    walls = [p for p in result.panel_plan if p.use == "קירות"]
+    # pieces: 3 front x 2.1, 3 back x 1.9, 4 sides x 2.1 = 20.4 m of 1 m-wide strips
+    cuts = sorted(c for p in walls for c in p.cuts_m * p.count)
+    assert cuts == sorted([2.1] * 7 + [1.9] * 3)
+    # cheapest: five 5 m panels (25 m) instead of ten 2.7 m panels (27 m)
+    assert {p.stock_length_m for p in walls} == {5.0}
+    assert sum(p.count for p in walls) == 5
+    line = next(l for l in result.lines if l.item_id == "wall_panel_5@5")
+    assert line.unit_price == 5 * 65 and line.quantity == 5
+    assert all(p.offcut_m >= 0 for p in walls)
 
 
 def test_roof(scenario_1):
     result = calculator.calculate(scenario_1)
-    roof = next(p for p in result.panel_pieces if p.use == "גג")
-    assert roof.count == 4                           # 3 + 2 x 0.1 overhang = 3.2 -> 4 panels
-    assert roof.length_m == 2.35                     # hypot(2, 0.2) + 0.3 = 2.31 -> 2.35
-    assert qty(result, "roof_panel_5") == pytest.approx(4 * 2.35)  # 4 x 5% = 0.2 -> no spare
+    roof = [p for p in result.panel_plan if p.use == "גג"]
+    # 3 + 2 x 0.1 overhang = 3.2 m -> 4 strips of hypot(2, 0.2) + 0.3 = 2.31 -> 2.35 m
+    assert sorted(c for p in roof for c in p.cuts_m * p.count) == [2.35] * 4
+    assert roof[0].stock_length_m == 5.0 and roof[0].count == 2   # two strips per 5 m panel
+    assert qty(result, "roof_panel_5@5") == 2
     assert not any(line.item_id == "purlin_40x40" for line in result.lines)  # 2 m <= max span
+
+
+def test_cutting_planner_prefers_short_panels_when_cheaper():
+    plan = calculator.plan_panel_cuts([2.5] * 3, [2.7, 3.0, 5.0], 0.005)
+    assert [stock for stock, _ in plan] == [2.7, 2.7, 2.7]     # 8.1 m beats 5 + 5 = 10 m
+
+
+def test_spare_panel_rounding():
+    # 4x4 shed: 14 wall panels x 5% = 0.7 -> 1 spare 2.7 m panel
+    spec = ShedSpec(width_m=4, depth_m=4, height_m=2.6, roof_slope_percent=5, panel_thickness_cm="10")
+    spare = [p for p in calculator.calculate(spec).panel_plan if p.use.startswith("רזרבה")]
+    assert len(spare) == 1 and spare[0].count == 1 and spare[0].stock_length_m == 2.7
 
 
 def test_floor(scenario_1):

@@ -2,6 +2,8 @@
   "_about": "Fixed installation rules used by the calculator. Values marked 'estimate' are planning assumptions, not manufacturer data. Always confirm with the panel supplier.",
 
   "panel_cover_width_m": 1.0,
+  "_panel_stock_note": "Panels (wall and roof) are sold only in these lengths, 1 m wide, 5 or 10 cm thick (project owner). They are cut on site.",
+  "panel_stock_lengths_m": [2.7, 3.0, 5.0],
   "panel_length_round_up_m": 0.05,
 
   "roof_overhang_front_m": 0.15,
@@ -9,7 +11,7 @@
   "roof_overhang_side_m": 0.10,
 
   "_max_roof_span_note": "estimate: max distance between roof supports for a light shed roof, by panel thickness in cm",
-  "max_roof_span_m": {"5": 2.0, "7.5": 2.6, "10": 3.2},
+  "max_roof_span_m": {"5": 2.0, "10": 3.2},
 
   "_roof_screws_note": "3 fasteners per panel per support (Kingspan trapezoidal roof installation guides)",
   "roof_screws_per_panel_per_support": 3,

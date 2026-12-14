@@ -50,7 +50,9 @@ def render(result: ShoppingList | None):
          f"{l.net_quantity:g}", f"{l.total_price:,.0f}", f"{l.unit_price:g}", l.note, l.check_on_purchase]
         for l in result.lines
     ]
-    pieces = [[p.use, p.count, f"{p.length_m:g}"] for p in result.panel_pieces]
+    pieces = [[p.use, f"{p.stock_length_m:g}", p.count,
+               " + ".join(f"{c:g}" for c in p.cuts_m) or "רזרבה, לא לחתוך", f"{p.offcut_m:g}"]
+              for p in result.panel_plan]
     return "\n".join(lines), table, pieces, export_csv(result)
 
 
@@ -124,8 +126,9 @@ def result_panel():
     summary = gr.Markdown(render(None)[0], elem_classes="rtl")
     table = gr.Dataframe(headers=TABLE_HEADERS, label="רשימת קניות לפי שלבים",
                          wrap=True, interactive=False, elem_classes="rtl")
-    pieces = gr.Dataframe(headers=["שימוש", "כמות פאנלים", "אורך (מ')"],
-                          label="פאנלים להזמנה מהספק, כולל רזרבה (רוחב כיסוי 1 מ')",
+    pieces = gr.Dataframe(headers=["שימוש", "אורך פאנל לקנייה (מ')", "כמות", "חיתוך מכל פאנל (מ')",
+                                   "שארית (מ')"],
+                          label="תוכנית חיתוך לפאנלים (רוחב 1 מ'; נמכרים באורכים 2.7, 3, 5 מ')",
                           interactive=False, elem_classes="rtl")
     download = gr.File(label="הורדת הרשימה (CSV לאקסל)")
     return [summary, table, pieces, download]
@@ -170,7 +173,7 @@ def build() -> gr.Blocks:
                     depth = gr.Number(2, label="עומק (מ')")
                     height = gr.Number(2.1, label="גובה הקיר הקדמי (מ')")
                     slope = gr.Slider(5, 20, value=10, step=1, label="שיפוע גג (%)")
-                    thickness = gr.Radio(["5", "7.5", "10"], value="5", label="עובי פאנל (ס\"מ)")
+                    thickness = gr.Radio(["5", "10"], value="5", label="עובי פאנל (ס\"מ)")
                     door = gr.Radio(["יחידה 90x200", "כפולה 160x200"], value="יחידה 90x200", label="דלת")
                     floor = gr.Radio(["רצפת עץ (קורות + OSB)", "משטח בטון קיים, בלי רצפה"],
                                      value="רצפת עץ (קורות + OSB)", label="רצפה")

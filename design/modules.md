@@ -36,7 +36,7 @@ class ShedSpec(BaseModel): width_m, depth_m, height_m, roof_slope_percent,
 class ShoppingLine(BaseModel): stage, item_id, name, net_quantity, quantity,
     unit, waste_percent, unit_price, total_price, note, check_on_purchase
 class ShoppingList(BaseModel): spec, lines, stage_totals, total_price,
-    warnings, panel_pieces
+    warnings, panel_plan   # panel_plan = PanelCut: which stock lengths to buy and how to cut
 
 # calculator.py
 def validate(spec: ShedSpec) -> list[str]            # empty list = valid

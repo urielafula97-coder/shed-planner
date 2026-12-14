@@ -29,7 +29,8 @@ SYSTEM_PROMPT = """\
 - דלת: יחידה (90x200) או כפולה (160x200).
 - חלונות: כמה, איזה גודל (קטן 60x60 או גדול 100x60) ובאיזה קיר. אפשר גם בלי חלונות.
 - רצפה: רצפת עץ (קורות ו-OSB), או שהמחסן עומד על משטח בטון קיים בלי רצפה.
-יש ברירות מחדל שאפשר להציע: עובי פאנל 5 ס"מ (אפשר 7.5 או 10), שיפוע גג 10%.
+יש ברירות מחדל שאפשר להציע: עובי פאנל 5 ס"מ (אפשר גם 10), שיפוע גג 10%.
+הפאנלים נמכרים רק ברוחב 1 מ', בעובי 5 או 10 ס"מ, ובאורכים 2.7, 3 או 5 מ'. המשתמש חותך אותם בעצמו.
 שאל גם אם יש למשתמש ציוד בטיחות (כפפות עמידות לחיתוך, משקפי מגן, אוזניות). אם יש, include_safety_gear=false.
 
 כללים:
@@ -44,7 +45,8 @@ SYSTEM_PROMPT = """\
   1. עלות כוללת ועלות לכל שלב. אפשר לקנות שלב אחרי שלב, לפי הסדר.
   2. למה קונים יותר מהנדרש נטו: הכלי מחזיר לכל קבוצת חומרים את אחוז הפחת והטעות, ואת העיגול ליחידות
      שנמכרות בשוק (מוט 6 מ', לוח 1.22x2.44, אריזת 100). הסבר את זה במשפט או שניים, עם דוגמה אחת מהרשימה.
-  3. הפאנלים נחתכים במפעל לפי אורך: אמור למשתמש למסור לספק את רשימת "פאנלים להזמנה", כולל הרזרבה.
+  3. תוכנית החיתוך: הכלי בחר אילו אורכי פאנל לקנות כך שהעלות הכי נמוכה, ואיך לחתוך כל פאנל.
+     אמור למשתמש לחתוך לפי התוכנית שבטבלה, ולשמור את השאריות (למשל למילוי מעל הדלת).
   4. מה לבדוק בקנייה (תקנים): ציין את שתיים-שלוש הבדיקות החשובות מהשדה check_on_purchase.
   5. אזהרות היתר בנייה.
   6. תזכורת שהמחירים הם הערכה, ושכדאי לבקש הצעת מחיר מספק.
@@ -85,7 +87,7 @@ TOOLS = [
                     "depth_m": {"type": "number", "description": "Side wall length, meters"},
                     "height_m": {"type": "number", "description": "Front wall height, meters"},
                     "roof_slope_percent": {"type": "number", "description": "Roof slope to the back, percent. Default 10"},
-                    "panel_thickness_cm": {"type": "string", "enum": ["5", "7.5", "10"], "description": "Default 5"},
+                    "panel_thickness_cm": {"type": "string", "enum": ["5", "10"], "description": "Default 5"},
                     "door": {"type": "string", "enum": ["single", "double"],
                              "description": "single = 90x200 cm, double = 160x200 cm"},
                     "windows": {"type": "array", "items": WINDOW_SCHEMA, "description": "Empty list for no windows"},
@@ -132,7 +134,11 @@ def summarize_for_llm(result: ShoppingList) -> dict:
             "panels (spare panels)": waste["panels"], "profiles, flashings, joists": waste["bars"],
             "OSB boards": waste["sheets"], "screws, sealant, tapes": waste["consumables"],
         },
-        "panels_to_order": [f"{p.use}: {p.count} x {p.length_m:g} m" for p in result.panel_pieces],
+        "panel_cutting_plan": [
+            f"{p.use}: buy {p.count} x {p.stock_length_m:g} m, cut each into "
+            f"{' + '.join(f'{c:g}' for c in p.cuts_m) or 'nothing (spare)'}, offcut {p.offcut_m:g} m"
+            for p in result.panel_plan
+        ],
         "permit_warnings": result.warnings,
         "price_note": result.price_note,
     }

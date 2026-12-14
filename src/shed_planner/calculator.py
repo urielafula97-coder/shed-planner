@@ -10,7 +10,7 @@ from . import regulations
 from .catalog import get_item, load_rules, price_source
 from .models import (
     STAGE_ORDER,
-    PanelPiece,
+    PanelCut,
     ShedSpec,
     ShoppingLine,
     ShoppingList,
@@ -65,6 +65,39 @@ def bars_needed(pieces: list[float], bar_length: float, kerf: float) -> int:
     return len(free)
 
 
+def plan_panel_cuts(pieces: list[float], stocks: list[float], kerf: float) -> list[tuple[float, list[float]]]:
+    """Choose which stock panel lengths to buy and how to cut them.
+
+    Panels are priced per m2, so the cheapest plan is the one with the least
+    total length bought. For each stock length L we cut all pieces from L-long
+    panels (first-fit decreasing), then shrink every panel to the shortest
+    stock length that still holds its pieces. The plan with the smallest total
+    length wins; ties go to fewer panels (less to carry).
+    Returns [(stock_length, [cut lengths]), ...]."""
+    best: list[tuple[float, list[float]]] | None = None
+    for main in sorted(stocks):
+        if max(pieces) > main + EPS:
+            continue
+        panels: list[list[float]] = []
+        for piece in sorted(pieces, reverse=True):
+            for cuts in panels:
+                if sum(cuts) + kerf * len(cuts) + piece <= main + EPS:
+                    cuts.append(piece)
+                    break
+            else:
+                panels.append([piece])
+        plan = []
+        for cuts in panels:
+            need = sum(cuts) + kerf * (len(cuts) - 1)
+            plan.append((min(L for L in stocks if L >= need - EPS), cuts))
+        key = (round(sum(L for L, _ in plan), 3), len(plan))
+        if best is None or key < (round(sum(L for L, _ in best), 3), len(best)):
+            best = plan
+    if best is None:
+        raise ValueError(f"piece {max(pieces)} m is longer than every stock panel")
+    return best
+
+
 def back_height(spec: ShedSpec) -> float:
     return round(spec.height_m - spec.depth_m * spec.roof_slope_percent / 100, 3)
 
@@ -116,6 +149,12 @@ def validate(spec: ShedSpec) -> list[str]:
         if used and used > length - 0.3 + EPS:
             errors.append(f"החלונות ב{WALL_NAMES_HE[wall]} רחבים מדי לקיר הזה.")
 
+    longest = max(rules["panel_stock_lengths_m"])
+    roof_len = math.hypot(spec.depth_m, spec.height_m - back_height(spec)) + \
+        rules["roof_overhang_front_m"] + rules["roof_overhang_back_m"]
+    if roof_len > longest + EPS or spec.height_m > longest + EPS:
+        errors.append(f"פאנל הגג או הקיר יוצא ארוך מ-{longest:g} מ', האורך הארוך ביותר שנמכר.")
+
     if back_height(spec) < 1.6 - EPS:
         errors.append(
             f"הקיר האחורי יוצא נמוך מדי ({back_height(spec):.2f} מ'). "
@@ -142,6 +181,7 @@ class _ListBuilder:
             return
         item = get_item(item_id)
         percent = self.waste[item["waste_group"]]
+        unit_price = item["price"]
         if buy is None:
             buy = math.ceil(net * (1 + percent / 100) - EPS)
         lines_note = note
@@ -158,8 +198,8 @@ class _ListBuilder:
                 quantity=round(buy, 2),
                 unit=item["unit"],
                 waste_percent=percent,
-                unit_price=item["price"],
-                total_price=round(buy * item["price"], 2),
+                unit_price=unit_price,
+                total_price=round(buy * unit_price, 2),
                 note=lines_note,
                 check_on_purchase=item.get("check_on_purchase", ""),
             )
@@ -180,22 +220,53 @@ class _ListBuilder:
         note = (note + "; " if note else "") + f"{total:.1f} מ' חתיכות"
         self.add(item_id, net_bars, note, buy=buy)
 
-    def add_panels(self, item_id: str, pieces: list[PanelPiece], cover: float, label: str) -> PanelPiece | None:
-        """Panels are cut to length at the factory, so the margin is whole spare
-        panels: round(count x waste%), each as long as the longest piece."""
+    def add_panels(self, kind: str, thickness: str, pieces: list[tuple[str, float]], label: str) -> list[PanelCut]:
+        """Panels are sold in stock lengths and cut on site. Plans the cutting,
+        adds one shopping line per stock length, and adds spare panels:
+        round(number of stock panels x waste%), of the most used length.
+        pieces = [(use, length), ...]. Returns the cutting plan."""
+        rules = load_rules()
+        item = get_item(f"{kind}_panel_{thickness}")
+        cover = rules["panel_cover_width_m"]
+        plan = plan_panel_cuts([length for _, length in pieces], rules["panel_stock_lengths_m"],
+                               rules["saw_kerf_m"])
+        # group identical (stock, cuts) patterns
+        groups: dict[tuple, int] = {}
+        for stock, cuts in plan:
+            key = (stock, tuple(sorted(cuts, reverse=True)))
+            groups[key] = groups.get(key, 0) + 1
+        result = [
+            PanelCut(use=label, stock_length_m=stock, count=count, cuts_m=list(cuts),
+                     offcut_m=round(stock - sum(cuts), 2))
+            for (stock, cuts), count in sorted(groups.items(), reverse=True)
+        ]
         percent = self.waste["panels"]
-        count = sum(p.count for p in pieces)
-        spare_count = math.floor(count * percent / 100 + 0.5)
-        net_area = sum(p.count * cover * p.length_m for p in pieces)
-        spare = None
+        spare_count = math.floor(len(plan) * percent / 100 + 0.5)
+        counts: dict[float, int] = {}
+        for stock, _ in plan:
+            counts[stock] = counts.get(stock, 0) + 1
+        spare_length = max(counts, key=lambda L: (counts[L], L)) if spare_count else None
         if spare_count:
-            spare = PanelPiece(use=f"רזרבה ל{label} (למקרה של טעות בחיתוך)", count=spare_count,
-                               length_m=max(p.length_m for p in pieces))
-        buy_area = net_area + (spare_count * cover * spare.length_m if spare else 0)
-        note = f"{count} פאנלים"
-        note += f" + {spare_count} רזרבה ({percent:g}%)" if spare_count else f"; {percent:g}% מ-{count} פאנלים מתעגל ל-0, בלי רזרבה"
-        self.add(item_id, net_area, note, buy=buy_area)
-        return spare
+            result.append(PanelCut(use=f"רזרבה ל{label} (למקרה של טעות בחיתוך)", stock_length_m=spare_length,
+                                   count=spare_count, cuts_m=[], offcut_m=spare_length))
+        for stock in sorted(counts, reverse=True):
+            net = counts[stock]
+            buy = net + (spare_count if stock == spare_length else 0)
+            price = round(stock * cover * item["price_per_m2"], 2)
+            note = f"{net} פאנלים לחיתוך לפי תוכנית החיתוך"
+            if stock == spare_length:
+                note += f" + {spare_count} רזרבה ({percent:g}%)"
+            elif not spare_count:
+                note += f"; {percent:g}% מ-{len(plan)} פאנלים מתעגל ל-0, בלי רזרבה"
+            self.lines.append(ShoppingLine(
+                stage=item["stage"], item_id=f"{item['id']}@{stock:g}",
+                name=f"{item['name']}, אורך {stock:g} מ'", net_quantity=net, quantity=buy,
+                unit=item["unit"], waste_percent=percent, unit_price=price,
+                total_price=round(buy * price, 2),
+                note=note + f" ({item['price_per_m2']:g} ₪ למ\"ר)",
+                check_on_purchase=item.get("check_on_purchase", ""),
+            ))
+        return result
 
 
 def calculate(spec: ShedSpec) -> ShoppingList:
@@ -237,14 +308,13 @@ def calculate(spec: ShedSpec) -> ShoppingList:
 
     # ---- Stage 2: walls
     side_len = D - 2 * t_m  # side walls sit between front and back walls
-    pieces = [
-        PanelPiece(use="קיר קדמי", count=math.ceil(W / cover - EPS), length_m=ceil_to(H, step)),
-        PanelPiece(use="קיר אחורי", count=math.ceil(W / cover - EPS), length_m=ceil_to(H_back, step)),
-        PanelPiece(use="קירות צד (נחתכים באלכסון)", count=2 * math.ceil(side_len / cover - EPS),
-                   length_m=ceil_to(H, step)),
-    ]
-    wall_panels = sum(p.count for p in pieces)
-    wall_spare = out.add_panels(f"wall_panel_{thickness}", pieces, cover, "קירות")
+    wall_pieces = (
+        [("קיר קדמי", ceil_to(H, step))] * math.ceil(W / cover - EPS)
+        + [("קיר אחורי", ceil_to(H_back, step))] * math.ceil(W / cover - EPS)
+        + [("קיר צד", ceil_to(H, step))] * (2 * math.ceil(side_len / cover - EPS))
+    )
+    wall_panels = len(wall_pieces)  # wall strips, 1 m wide each
+    panel_plan = out.add_panels("wall", thickness, wall_pieces, "קירות")
 
     door = get_item("door_double" if spec.door == "double" else "door_single")
     window_items = [get_item(f"window_{w.size}") for w in spec.windows]
@@ -265,10 +335,7 @@ def calculate(spec: ShedSpec) -> ShoppingList:
         math.hypot(D, rise) + rules["roof_overhang_front_m"] + rules["roof_overhang_back_m"], step
     )
     roof_n = math.ceil(roof_width / cover - EPS)
-    roof_pieces = [PanelPiece(use="גג", count=roof_n, length_m=roof_len)]
-    roof_spare = out.add_panels(f"roof_panel_{thickness}", roof_pieces, cover, "גג")
-    pieces += roof_pieces
-    pieces += [p for p in (wall_spare, roof_spare) if p]
+    panel_plan += out.add_panels("roof", thickness, [("גג", roof_len)] * roof_n, "גג")
 
     max_span = rules["max_roof_span_m"][thickness]
     purlins = max(0, math.ceil(D / max_span - EPS) - 1)
@@ -320,6 +387,6 @@ def calculate(spec: ShedSpec) -> ShoppingList:
         stage_totals=stage_totals,
         total_price=round(sum(stage_totals.values()), 2),
         warnings=regulations.check(spec),
-        panel_pieces=pieces,
+        panel_plan=panel_plan,
         price_note=note,
     )

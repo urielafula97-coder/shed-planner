@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-PanelThickness = Literal["5", "7.5", "10"]
+PanelThickness = Literal["5", "10"]
 Stage = Literal["safety", "floor", "walls", "roof", "openings", "sealing"]
 
 STAGE_ORDER: list[Stage] = ["safety", "floor", "walls", "roof", "openings", "sealing"]
@@ -43,7 +43,7 @@ class ShedSpec(BaseModel):
         default=10, description="Roof slope toward the back, in percent (5-20)"
     )
     panel_thickness_cm: PanelThickness = Field(
-        default="5", description="Panel thickness in cm: 5, 7.5 or 10"
+        default="5", description="Panel thickness in cm: 5 or 10"
     )
     door: Literal["single", "double"] = Field(
         default="single", description="single = 90x200 cm, double = 160x200 cm"
@@ -82,12 +82,16 @@ class ShoppingLine(BaseModel):
     check_on_purchase: str = ""
 
 
-class PanelPiece(BaseModel):
-    """Panels to order from the supplier, grouped by use and length."""
+class PanelCut(BaseModel):
+    """Cutting plan for panels: `count` stock panels of `stock_length_m`,
+    each cut into the pieces `cuts_m`, leaving `offcut_m`. A spare panel has
+    no cuts."""
 
     use: str
+    stock_length_m: float
     count: int
-    length_m: float
+    cuts_m: list[float]
+    offcut_m: float
 
 
 class ShoppingList(BaseModel):
@@ -98,5 +102,5 @@ class ShoppingList(BaseModel):
     stage_totals: dict[str, float]
     total_price: float
     warnings: list[str]
-    panel_pieces: list[PanelPiece]
+    panel_plan: list[PanelCut]
     price_note: str

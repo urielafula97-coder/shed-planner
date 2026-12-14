@@ -22,6 +22,7 @@ installation and safety questions from a fixed installation guide.
 | Asking clarifying questions until the specification is complete | Multi-turn conversation, agent loop |
 | Validating the specification (dimensions, door fits in wall) | Ordinary code (not AI) |
 | Computing quantities, rounding to sale units, cutting bars, cost | Ordinary code (not AI), called as a tool |
+| Choosing which stock panel lengths to buy (2.7, 3, 5 m) and how to cut them, at the lowest cost | Ordinary code (not AI) |
 | Adding a waste and mistake margin per material group (panels 5% as spare panels, bars and boards 10%, consumables 15%) and showing "net" vs "to buy" | Ordinary code (not AI), part of the tool |
 | Telling the user what to check when buying (Israeli and European product standards) and adding safety gear | Fixed catalog data (ordinary code); the LLM explains it |
 | Checking permit-exemption limits (area, height) | Ordinary code (not AI), called as a tool |
@@ -34,5 +35,5 @@ Here every number comes from code that can be tested, the catalog and rules are
 fixed and editable, and the result is a structured list that can be exported and
 split into stages.
 
-**Not in the MVP:** sketches and photos, purchase tracking, cutting plan for
-panels, other project types, supplier integration.
+**Not in the MVP:** sketches and photos, purchase tracking, other project types,
+supplier integration.
