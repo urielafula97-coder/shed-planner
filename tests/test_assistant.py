@@ -78,12 +78,18 @@ def test_agent_loop_is_bounded():
 
 
 def test_guide_search_finds_right_sections():
-    assert guide.search("איך חותכים פאנל")[0].title == "חיתוך פאנלים"
+    assert guide.search("איך חותכים פאנל")[0].title == "חיתוך פאנלים: איך חותכים, במה, ולמה לא במשחזת"
     assert guide.search("צריך היתר")[0].title == "פטור מהיתר בנייה"
     assert guide.search("בטיחות")[0].title == "בטיחות"
     assert guide.search("תקן לחלונות")[0].title == "תקנים ובדיקות בקנייה"
     assert guide.search("כמה פחת להוסיף")[0].title == "פחת ומרווח טעות"
-    assert guide.search("קרקע בוצית")[0].title == "תנאי שטח ומקרים מיוחדים"
+    assert guide.search("קרקע בוצית")[0].title == "קרקע בוצית או לא יציבה"
+    # edge case 21: "רוח" must not match inside "רוחב", "ים" not inside plural endings
+    top = [s.title for s in guide.search("אני גר ליד הים, יש רוחות חזקות ומלח")]
+    assert top[:2] == ["מחסן ליד הים: מלח וחלודה", "אזור עם רוחות חזקות"] or \
+        top[:2] == ["אזור עם רוחות חזקות", "מחסן ליד הים: מלח וחלודה"]
+    assert guide.search("מחסן על הגג של הבניין")[0].title == "מחסן על גג של בניין"
+    assert guide.search("החצר בשיפוע")[0].title == "חצר בשיפוע או שטח לא ישר"
     assert "מידע שאין במדריך" in [s.title for s in guide.search("כמה זמן לוקח לבנות")]
 
 

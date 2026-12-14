@@ -35,36 +35,57 @@ def load_sections() -> list[GuideSection]:
     return sections
 
 
+def _variants(word: str) -> set[str]:
+    """A word and its forms without one Hebrew prefix (ו, ה, ב, ל...) and
+    without a plural suffix (ים, ות), so "ברוחות" also matches "רוח"."""
+    forms = {word}
+    if len(word) >= 3 and word[0] in HEBREW_PREFIXES:
+        forms.add(word[1:])
+    for form in list(forms):
+        if len(form) > 3 and form[-2:] in ("ים", "ות"):
+            forms.add(form[:-2])
+    return {f for f in forms if len(f) >= 2}
+
+
+def _words(text: str) -> list[str]:
+    words = [w.strip("\"'׳") for w in re.findall(r"[\w\"׳']+", text.lower())]
+    return [w for w in words if len(w) >= 2]
+
+
 def _terms(text: str) -> set[str]:
-    words = re.findall(r"[\w\"׳']+", text.lower())
     terms: set[str] = set()
-    for word in words:
-        word = word.strip("\"'׳")
-        if len(word) < 2 or word in STOP_WORDS:
-            continue
-        terms.add(word)
-        # Hebrew attaches prefixes (ו, ה, ב, ל...) to words: also try without one
-        if len(word) >= 3 and word[0] in HEBREW_PREFIXES:
-            terms.add(word[1:])
-        # ...and plural suffixes (ים, ות)
-        if len(word) > 4 and word[-2:] in ("ים", "ות"):
-            terms.add(word[:-2])
+    for word in _words(text):
+        if word not in STOP_WORDS:
+            terms |= _variants(word)
     return terms
+
+
+def _counts(text: str) -> dict[str, int]:
+    """How many words of the text have each form. Whole words only, so
+    "רוח" (wind) does not match inside "רוחב" (width)."""
+    counts: dict[str, int] = {}
+    for word in _words(text):
+        for form in _variants(word):
+            counts[form] = counts.get(form, 0) + 1
+    return counts
 
 
 def search(query: str, k: int = 3) -> list[GuideSection]:
     """Return up to k sections that best match the query, best first."""
     terms = _terms(query)
     sections = load_sections()
+    title_counts = [_counts(s.title) for s in sections]
+    body_counts = [_counts(s.text) for s in sections]
     # rare words matter more than words that appear in every section (IDF)
     idf = {
-        t: math.log((len(sections) + 1) / (1 + sum(t in (s.title + s.text).lower() for s in sections)))
+        t: math.log((len(sections) + 1) / (1 + sum(
+            1 for tc, bc in zip(title_counts, body_counts) if t in tc or t in bc)))
         for t in terms
     }
     scored: list[tuple[float, int, GuideSection]] = []
     for index, section in enumerate(sections):
-        title, body = section.title.lower(), section.text.lower()
-        score = sum(idf[t] * (3 * title.count(t) + min(body.count(t), 3)) for t in terms)
+        score = sum(idf[t] * (3 * title_counts[index].get(t, 0) + min(body_counts[index].get(t, 0), 3))
+                    for t in terms)
         if score > 0:
             scored.append((score, -index, section))
     scored.sort(key=lambda item: (item[0], item[1]), reverse=True)
