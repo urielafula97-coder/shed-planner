@@ -141,3 +141,23 @@ def test_no_connection_fails_fast_with_a_clear_message(monkeypatch):
     else:
         raise AssertionError("expected LLMError")
     assert len(calls) == 1
+
+
+def test_daily_quota_moves_to_fallback_without_waiting(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
+    monkeypatch.delenv("LLM_MODEL", raising=False)
+    monkeypatch.delenv("LLM_FALLBACK_MODEL", raising=False)
+    monkeypatch.delenv("LLM_BASE_URL", raising=False)
+    urls, waits = [], []
+
+    def handler(request):
+        urls.append(str(request.url))
+        if "lite" not in str(request.url):
+            return httpx.Response(429, json={"error": {"message":
+                "Generate content requests per day limit exceeded on Free Tier."}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "OK"}]}}]})
+
+    answer = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                              transport=httpx.MockTransport(handler), sleep=waits.append)
+    assert answer.content == "OK"
+    assert len(urls) == 2 and waits == []

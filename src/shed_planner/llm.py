@@ -182,6 +182,13 @@ def _error_text(response: httpx.Response) -> str:
         return response.text
 
 
+def _daily_quota_used_up(error_text: str) -> bool:
+    """Free keys get a fixed number of requests per model per day (for example 20).
+    Gemini says "per day" or "PerDay" in the 429 message when that is the reason."""
+    text = error_text.lower()
+    return "per day" in text or "perday" in text
+
+
 def _chat_gemini(messages: list[dict], tools: list[dict] | None, transport=None,
                  sleep=time.sleep) -> GeminiMessage:
     """Call Gemini. If the model is busy (429/500/503) or does not answer in
@@ -211,6 +218,11 @@ def _chat_gemini(messages: list[dict], tools: list[dict] | None, transport=None,
             last_error = f"Gemini {response.status_code} ({model}): {_error_text(response)}"
             if response.status_code not in RETRY_STATUS:
                 raise LLMError(last_error)
+            if _daily_quota_used_up(last_error):
+                # waiting seconds will not help: go straight to the next model
+                print(f"[llm] daily quota of {model} is used up - moving to the next model",
+                      file=sys.stderr, flush=True)
+                break
     raise LLMError(last_error + " (tried again and with the fallback model)")
 
 
