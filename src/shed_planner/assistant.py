@@ -1,0 +1,189 @@
+"""The assistant: conversation state, system prompt, tools and a bounded agent loop.
+
+The LLM does three things only: understands the user's free text, asks
+clarifying questions, and explains results. Quantities, prices and permit checks
+come from ordinary code that the LLM calls as tools.
+"""
+
+import json
+from collections.abc import Callable
+
+from pydantic import ValidationError
+
+from . import calculator, guide, llm
+from .models import STAGE_NAMES_HE, ShedSpec, ShoppingList
+
+MAX_TOOL_ROUNDS = 4  # deterministic limit on the agent loop per user message
+
+SYSTEM_PROMPT = """\
+אתה "יועץ המחסן": עוזר שמתכנן רשימת קניות למחסן גינה מפאנל מבודד, לאנשים פרטיים שבונים בעצמם.
+אתה עוסק רק בסוג פרויקט אחד: מחסן מלבני מפאנל מבודד עם גג משופע לאחור, רצפה, דלת וחלונות, בלי יסודות.
+אם מבקשים פרויקט אחר, הסבר בנימוס שכרגע אתה מתמחה רק במחסן מפאנל.
+
+## איסוף המפרט
+כדי לחשב צריך:
+- רוחב (הקיר עם הדלת) ועומק, במטרים. טווח נתמך: 1 עד 4 מ'.
+- גובה הקיר הקדמי, במטרים. דלת בגובה 2 מ' דורשת קיר של 2.05 מ' לפחות.
+- דלת: יחידה (90x200) או כפולה (160x200).
+- חלונות: כמה, איזה גודל (קטן 60x60 או גדול 100x60) ובאיזה קיר. אפשר גם בלי חלונות.
+- רצפה: רצפת עץ (קורות ו-OSB), או שהמחסן עומד על משטח בטון קיים בלי רצפה.
+יש ברירות מחדל שאפשר להציע: עובי פאנל 5 ס"מ (אפשר 7.5 או 10), שיפוע גג 10%.
+
+כללים:
+- שאל לכל היותר שתי שאלות בכל הודעה, קצר וברור, עם דוגמה לערך מקובל.
+- אל תמציא ערכים שהמשתמש לא אמר. אם השתמשת בברירת מחדל, אמור זאת.
+- כשכל המידע ידוע, קרא לכלי calculate_shopping_list עם המפרט המלא.
+- אם המשתמש משנה משהו, קרא שוב לכלי עם המפרט המלא המעודכן.
+
+## אחרי החישוב
+- לעולם אל תחשב ואל תעריך בעצמך כמויות, מחירים או מידות. כל מספר מגיע רק מהכלי.
+- הטבלה המלאה מוצגת למשתמש ליד השיחה. אל תעתיק אותה. כתוב סיכום קצר: עלות כוללת, עלות לכל שלב,
+  אזהרות היתר בנייה, ותזכורת שהמחירים הם הערכה שכדאי לעדכן לפי הצעת מחיר מספק.
+- אם הכלי מחזיר שגיאות, הסבר אותן במילים פשוטות ושאל איך לתקן.
+
+## שאלות התקנה, בטיחות והיתרים
+- השתמש בכלי search_guide וענה רק לפי מה שהוא מחזיר. ציין את שם הסעיף.
+- אם התשובה לא נמצאת במדריך, אמור זאת, והמלץ לבדוק מול ספק או איש מקצוע.
+
+ענה תמיד בעברית.
+"""
+
+WINDOW_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "size": {"type": "string", "enum": ["small", "large"],
+                 "description": "small = 60x60 cm, large = 100x60 cm"},
+        "wall": {"type": "string", "enum": ["front", "back", "left", "right"],
+                 "description": "Which wall the window is in"},
+    },
+    "required": ["size", "wall"],
+}
+
+TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "calculate_shopping_list",
+            "description": (
+                "Compute the full shopping list, cost and permit warnings for the shed. "
+                "Call it only when all the specification is known. Returns either the "
+                "result or a list of validation errors to explain to the user."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "width_m": {"type": "number", "description": "Front wall (door wall) length, meters"},
+                    "depth_m": {"type": "number", "description": "Side wall length, meters"},
+                    "height_m": {"type": "number", "description": "Front wall height, meters"},
+                    "roof_slope_percent": {"type": "number", "description": "Roof slope to the back, percent. Default 10"},
+                    "panel_thickness_cm": {"type": "string", "enum": ["5", "7.5", "10"], "description": "Default 5"},
+                    "door": {"type": "string", "enum": ["single", "double"],
+                             "description": "single = 90x200 cm, double = 160x200 cm"},
+                    "windows": {"type": "array", "items": WINDOW_SCHEMA, "description": "Empty list for no windows"},
+                    "floor": {"type": "string", "enum": ["osb_on_joists", "existing_slab"],
+                              "description": "osb_on_joists = wooden floor; existing_slab = no floor, stands on concrete"},
+                },
+                "required": ["width_m", "depth_m", "height_m", "door", "windows", "floor"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "search_guide",
+            "description": (
+                "Keyword search in the fixed installation guide (Hebrew). Use Hebrew keywords. "
+                "Section titles: " + "; ".join(guide.section_titles())
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "Hebrew keywords"}},
+                "required": ["query"],
+            },
+        },
+    },
+]
+
+
+def summarize_for_llm(result: ShoppingList) -> dict:
+    """A compact version of the result for the LLM's context."""
+    return {
+        "ok": True,
+        "total_price_ils": result.total_price,
+        "stage_totals_ils": {STAGE_NAMES_HE[k]: v for k, v in result.stage_totals.items()},
+        "items": [f"{line.name}: {line.quantity:g} {line.unit}" for line in result.lines],
+        "panels_to_order": [f"{p.use}: {p.count} x {p.length_m:g} m" for p in result.panel_pieces],
+        "permit_warnings": result.warnings,
+        "price_note": result.price_note,
+    }
+
+
+class Assistant:
+    """One conversation with one user."""
+
+    def __init__(self, chat_fn: Callable = llm.chat):
+        self._chat = chat_fn
+        self.messages: list[dict] = [{"role": "system", "content": SYSTEM_PROMPT}]
+        self.last_list: ShoppingList | None = None
+
+    # ---- tools
+
+    def _calculate(self, args: dict) -> dict:
+        try:
+            spec = ShedSpec.model_validate(args)
+        except ValidationError as error:
+            return {"ok": False, "errors": [e["msg"] + f" ({'.'.join(map(str, e['loc']))})"
+                                            for e in error.errors()]}
+        try:
+            result = calculator.calculate(spec)
+        except calculator.SpecError as error:
+            return {"ok": False, "errors": error.errors}
+        self.last_list = result
+        return summarize_for_llm(result)
+
+    def _search_guide(self, args: dict) -> dict:
+        sections = guide.search(str(args.get("query", "")))
+        if not sections:
+            return {"found": False}
+        return {"found": True, "sections": [{"title": s.title, "text": s.text} for s in sections]}
+
+    def _run_tool(self, name: str, raw_args: str) -> dict:
+        try:
+            args = json.loads(raw_args or "{}")
+        except json.JSONDecodeError:
+            return {"ok": False, "errors": ["arguments are not valid JSON"]}
+        if name == "calculate_shopping_list":
+            return self._calculate(args)
+        if name == "search_guide":
+            return self._search_guide(args)
+        return {"ok": False, "errors": [f"unknown tool {name}"]}
+
+    # ---- the agent loop
+
+    def send(self, user_message: str) -> str:
+        """Add the user's message, run the bounded agent loop, return the reply."""
+        self.messages.append({"role": "user", "content": user_message})
+        for _ in range(MAX_TOOL_ROUNDS):
+            message = self._chat(self.messages, TOOLS)
+            self.messages.append(_as_dict(message))
+            if not message.tool_calls:
+                return message.content or ""
+            for call in message.tool_calls:
+                result = self._run_tool(call.function.name, call.function.arguments)
+                self.messages.append({
+                    "role": "tool",
+                    "tool_call_id": call.id,
+                    "content": json.dumps(result, ensure_ascii=False),
+                })
+        # limit reached: ask for a final answer without tools
+        message = self._chat(self.messages, None)
+        self.messages.append(_as_dict(message))
+        return message.content or ""
+
+
+def _as_dict(message) -> dict:
+    """Convert the SDK message to a dict that can be sent back unchanged
+    (keeps provider extras such as Gemini thought signatures)."""
+    if isinstance(message, dict):
+        return message
+    return message.model_dump(exclude_none=True)
