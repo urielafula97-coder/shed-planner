@@ -157,7 +157,7 @@ def build() -> gr.Blocks:
                         send = gr.Button("שליחה", variant="primary")
                         reset = gr.Button("שיחה חדשה")
                     gr.Examples(EXAMPLES, inputs=box, label="דוגמאות")
-                with gr.Column(scale=1):
+                with gr.Column(scale=2):
                     chat_outputs = result_panel()
             send.click(on_send, [box, chatbot, state], [box, chatbot, state, *chat_outputs])
             box.submit(on_send, [box, chatbot, state], [box, chatbot, state, *chat_outputs])
@@ -178,7 +178,7 @@ def build() -> gr.Blocks:
                     large = gr.Number(0, precision=0, label="חלונות גדולים 100x60")
                     safety = gr.Checkbox(True, label="להוסיף ציוד בטיחות (כפפות, משקפיים, אוזניות)")
                     calc = gr.Button("חשב רשימת קניות", variant="primary")
-                with gr.Column(scale=1):
+                with gr.Column(scale=2):
                     manual_outputs = result_panel()
             calc.click(on_manual, [width, depth, height, slope, thickness, door, floor, small, large, safety],
                        manual_outputs)
