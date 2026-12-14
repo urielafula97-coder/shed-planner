@@ -10,7 +10,8 @@ of insulated (sandwich) panels, with a floor, a door and windows, without a
 foundation. The user describes the shed in free text. The assistant asks
 clarifying questions until the specification is complete, then produces a
 shopping list split by construction stage, with quantities rounded to the units
-the store sells and an estimated cost. Quantities are always computed by
+the store sells, a waste margin per material, what to check when buying, and an
+estimated cost (base price: 5 cm wall panel, 65 ILS/m2). Quantities are always computed by
 deterministic code from a fixed catalog and fixed installation rules, never
 guessed by the LLM. The assistant also warns about permit limits and answers
 installation and safety questions from a fixed installation guide.
@@ -21,6 +22,8 @@ installation and safety questions from a fixed installation guide.
 | Asking clarifying questions until the specification is complete | Multi-turn conversation, agent loop |
 | Validating the specification (dimensions, door fits in wall) | Ordinary code (not AI) |
 | Computing quantities, rounding to sale units, cutting bars, cost | Ordinary code (not AI), called as a tool |
+| Adding a waste and mistake margin per material group (panels 5% as spare panels, bars and boards 10%, consumables 15%) and showing "net" vs "to buy" | Ordinary code (not AI), part of the tool |
+| Telling the user what to check when buying (Israeli and European product standards) and adding safety gear | Fixed catalog data (ordinary code); the LLM explains it |
 | Checking permit-exemption limits (area, height) | Ordinary code (not AI), called as a tool |
 | Answering installation, safety and permit questions from the fixed guide | Retrieval as a tool (keyword search), LLM call |
 | Explaining the list and why each item is needed | LLM call |

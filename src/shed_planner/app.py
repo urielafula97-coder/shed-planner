@@ -23,7 +23,8 @@ EXAMPLES = [
     "איך חותכים פאנל?",
 ]
 
-TABLE_HEADERS = ["שלב", "כמות", "יחידה", "פריט", "סה\"כ ₪", "מחיר ליחידה ₪", "הערה"]
+TABLE_HEADERS = ["שלב", "לקנות", "יחידה", "פריט", "נדרש נטו", "סה\"כ ₪", "מחיר ליחידה ₪",
+                 "למה הכמות הזו", "מה לבדוק בקנייה"]
 
 
 # ------------------------------------------------------------ rendering
@@ -46,7 +47,7 @@ def render(result: ShoppingList | None):
     ]
     table = [
         [STAGE_NAMES_HE[l.stage].replace("שלב ", ""), f"{l.quantity:g}", l.unit, l.name,
-         f"{l.total_price:,.0f}", f"{l.unit_price:g}", l.note]
+         f"{l.net_quantity:g}", f"{l.total_price:,.0f}", f"{l.unit_price:g}", l.note, l.check_on_purchase]
         for l in result.lines
     ]
     pieces = [[p.use, p.count, f"{p.length_m:g}"] for p in result.panel_pieces]
@@ -61,10 +62,10 @@ def export_csv(result: ShoppingList) -> str:
         writer = csv.writer(file)
         writer.writerow(TABLE_HEADERS)
         for l in result.lines:
-            writer.writerow([STAGE_NAMES_HE[l.stage], l.quantity, l.unit, l.name,
-                             l.total_price, l.unit_price, l.note])
+            writer.writerow([STAGE_NAMES_HE[l.stage], l.quantity, l.unit, l.name, l.net_quantity,
+                             l.total_price, l.unit_price, l.note, l.check_on_purchase])
         writer.writerow([])
-        writer.writerow(["סה\"כ", "", "", "", result.total_price, "", result.price_note])
+        writer.writerow(["סה\"כ", "", "", "", "", result.total_price, "", result.price_note])
     return file.name
 
 
@@ -93,7 +94,7 @@ def on_reset():
     return [], None, *render(None)
 
 
-def on_manual(width, depth, height, slope, thickness, door, floor, small, large):
+def on_manual(width, depth, height, slope, thickness, door, floor, small, large, safety=True):
     windows = [Window(size="small", wall="left")] * int(small or 0) + \
               [Window(size="large", wall="right")] * int(large or 0)
     spec = ShedSpec(
@@ -102,6 +103,7 @@ def on_manual(width, depth, height, slope, thickness, door, floor, small, large)
         door="double" if door.startswith("כפולה") else "single",
         floor="existing_slab" if floor.startswith("משטח") else "osb_on_joists",
         windows=windows,
+        include_safety_gear=bool(safety),
     )
     try:
         return render(calculator.calculate(spec))
@@ -123,7 +125,7 @@ def result_panel():
     table = gr.Dataframe(headers=TABLE_HEADERS, label="רשימת קניות לפי שלבים",
                          wrap=True, interactive=False, elem_classes="rtl")
     pieces = gr.Dataframe(headers=["שימוש", "כמות פאנלים", "אורך (מ')"],
-                          label="פאנלים להזמנה מהספק (רוחב כיסוי 1 מ')",
+                          label="פאנלים להזמנה מהספק, כולל רזרבה (רוחב כיסוי 1 מ')",
                           interactive=False, elem_classes="rtl")
     download = gr.File(label="הורדת הרשימה (CSV לאקסל)")
     return [summary, table, pieces, download]
@@ -174,10 +176,11 @@ def build() -> gr.Blocks:
                                      value="רצפת עץ (קורות + OSB)", label="רצפה")
                     small = gr.Number(1, precision=0, label="חלונות קטנים 60x60")
                     large = gr.Number(0, precision=0, label="חלונות גדולים 100x60")
+                    safety = gr.Checkbox(True, label="להוסיף ציוד בטיחות (כפפות, משקפיים, אוזניות)")
                     calc = gr.Button("חשב רשימת קניות", variant="primary")
                 with gr.Column(scale=1):
                     manual_outputs = result_panel()
-            calc.click(on_manual, [width, depth, height, slope, thickness, door, floor, small, large],
+            calc.click(on_manual, [width, depth, height, slope, thickness, door, floor, small, large, safety],
                        manual_outputs)
 
         with gr.Tab("מדריך התקנה"):

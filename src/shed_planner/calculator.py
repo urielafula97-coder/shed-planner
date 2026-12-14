@@ -65,11 +65,6 @@ def bars_needed(pieces: list[float], bar_length: float, kerf: float) -> int:
     return len(free)
 
 
-def packs(count: float, pack_size: int, waste: float) -> int:
-    """Number of packs for `count` units plus a waste margin."""
-    return math.ceil(count * (1 + waste) / pack_size - EPS)
-
-
 def back_height(spec: ShedSpec) -> float:
     return round(spec.height_m - spec.depth_m * spec.roof_slope_percent / 100, 3)
 
@@ -132,6 +127,77 @@ def validate(spec: ShedSpec) -> list[str]:
 # ------------------------------------------------------------ calculation
 
 
+class _ListBuilder:
+    """Collects shopping lines. Turns a NET quantity (what the shed needs) into
+    a BUY quantity: net + the waste margin of the item's group, rounded up to
+    whole sale units."""
+
+    def __init__(self) -> None:
+        self.waste = load_rules()["waste_percent"]
+        self.lines: list[ShoppingLine] = []
+
+    def add(self, item_id: str, net: float, note: str = "", buy: float | None = None) -> None:
+        """net and buy are in the item's sale unit. buy is computed unless given."""
+        if net <= 0:
+            return
+        item = get_item(item_id)
+        percent = self.waste[item["waste_group"]]
+        if buy is None:
+            buy = math.ceil(net * (1 + percent / 100) - EPS)
+        lines_note = note
+        if percent and item["waste_group"] not in ("panels", "bars"):
+            lines_note = (note + "; " if note else "") + f"כולל {percent:g}% פחת וטעות"
+        if item["waste_group"] == "bars" and percent:
+            lines_note = note + f"; כולל {percent:g}% פחת על האורך"
+        self.lines.append(
+            ShoppingLine(
+                stage=item["stage"],
+                item_id=item_id,
+                name=item["name"],
+                net_quantity=round(net, 2),
+                quantity=round(buy, 2),
+                unit=item["unit"],
+                waste_percent=percent,
+                unit_price=item["price"],
+                total_price=round(buy * item["price"], 2),
+                note=lines_note,
+                check_on_purchase=item.get("check_on_purchase", ""),
+            )
+        )
+
+    def add_bars(self, item_id: str, pieces: list[float], note: str = "") -> None:
+        """Bars (profiles, flashings, joists): net = bars needed to cut all pieces.
+        The margin is on LENGTH: buy enough bars to cover the pieces' total length
+        plus the waste percent. Leftovers from cutting often already cover it."""
+        item = get_item(item_id)
+        bar = item["bar_length_m"]
+        kerf = load_rules()["saw_kerf_m"]
+        pieces = split_long(pieces, bar, load_rules()["flashing_overlap_m"])
+        net_bars = bars_needed(pieces, bar, kerf)
+        percent = self.waste[item["waste_group"]]
+        total = sum(pieces)
+        buy = max(net_bars, math.ceil(total * (1 + percent / 100) / bar - EPS))
+        note = (note + "; " if note else "") + f"{total:.1f} מ' חתיכות"
+        self.add(item_id, net_bars, note, buy=buy)
+
+    def add_panels(self, item_id: str, pieces: list[PanelPiece], cover: float, label: str) -> PanelPiece | None:
+        """Panels are cut to length at the factory, so the margin is whole spare
+        panels: round(count x waste%), each as long as the longest piece."""
+        percent = self.waste["panels"]
+        count = sum(p.count for p in pieces)
+        spare_count = math.floor(count * percent / 100 + 0.5)
+        net_area = sum(p.count * cover * p.length_m for p in pieces)
+        spare = None
+        if spare_count:
+            spare = PanelPiece(use=f"רזרבה ל{label} (למקרה של טעות בחיתוך)", count=spare_count,
+                               length_m=max(p.length_m for p in pieces))
+        buy_area = net_area + (spare_count * cover * spare.length_m if spare else 0)
+        note = f"{count} פאנלים"
+        note += f" + {spare_count} רזרבה ({percent:g}%)" if spare_count else f"; {percent:g}% מ-{count} פאנלים מתעגל ל-0, בלי רזרבה"
+        self.add(item_id, net_area, note, buy=buy_area)
+        return spare
+
+
 def calculate(spec: ShedSpec) -> ShoppingList:
     """Compute the shopping list. Raises SpecError if the spec is invalid."""
     errors = validate(spec)
@@ -139,8 +205,6 @@ def calculate(spec: ShedSpec) -> ShoppingList:
         raise SpecError(errors)
 
     rules = load_rules()
-    waste = rules["waste_factor"]
-    kerf = rules["saw_kerf_m"]
     cover = rules["panel_cover_width_m"]
     step = rules["panel_length_round_up_m"]
     thickness = spec.panel_thickness_cm
@@ -150,76 +214,50 @@ def calculate(spec: ShedSpec) -> ShoppingList:
     H_back = back_height(spec)
     rise = H - H_back
 
-    lines: list[ShoppingLine] = []
+    out = _ListBuilder()
+    add = out.add
 
-    def add(item_id: str, quantity: float, note: str = "") -> None:
-        if quantity <= 0:
-            return
-        item = get_item(item_id)
-        unit_price = item["price"]
-        lines.append(
-            ShoppingLine(
-                stage=item["stage"],
-                item_id=item_id,
-                name=item["name"],
-                quantity=round(quantity, 2),
-                unit=item["unit"],
-                unit_price=unit_price,
-                total_price=round(quantity * unit_price, 2),
-                note=note,
-            )
-        )
+    # ---- Before starting: safety gear
+    if spec.include_safety_gear:
+        for item_id, count in rules["safety_gear"].items():
+            add(item_id, count, "לשני אנשים: פאנלים נושאים בשניים" if count == 2 else "")
 
     # ---- Stage 1: floor
     if spec.floor == "osb_on_joists":
-        joist_bar = get_item("joist_5x10")["bar_length_m"]
         joist_count = math.floor(W / rules["floor_joist_spacing_m"] + EPS) + 1
         # 2 rim joists along the width; inner joists fit between them (minus 2 x 5 cm)
         joist_pieces = [D - 0.1] * joist_count + [W] * 2
-        joists = bars_needed(split_long(joist_pieces, joist_bar, 0.0), joist_bar, kerf)
-        add("joist_5x10", joists, f"{joist_count} קורות לאורך העומק כל 50 ס\"מ + 2 קורות היקף")
-
+        out.add_bars("joist_5x10", joist_pieces, f"{joist_count} קורות לאורך העומק כל 50 ס\"מ + 2 קורות היקף")
         osb = get_item("osb_18")
-        sheets = math.ceil(W * D * (1 + waste) / osb["sheet_area_m2"] - EPS)
-        add("osb_18", sheets, f"שטח רצפה {W * D:.2f} מ\"ר + 10% פחת")
-        add("wood_screw", packs(sheets * rules["wood_screws_per_osb_sheet"], 100, waste))
+        net_sheets = W * D / osb["sheet_area_m2"]
+        add("osb_18", net_sheets, f"שטח רצפה {W * D:.2f} מ\"ר")
+        add("wood_screw", net_sheets * rules["wood_screws_per_osb_sheet"] / 100)
         pads_per_joist = math.ceil(D / rules["leveling_pad_spacing_m"] - EPS) + 1
         add("leveling_pad", joist_count * pads_per_joist, "רפידה כל 60 ס\"מ מתחת לכל קורה")
 
     # ---- Stage 2: walls
     side_len = D - 2 * t_m  # side walls sit between front and back walls
-    front_n = math.ceil(W / cover - EPS)
-    back_n = math.ceil(W / cover - EPS)
-    side_n = math.ceil(side_len / cover - EPS)
     pieces = [
-        PanelPiece(use="קיר קדמי", count=front_n, length_m=ceil_to(H, step)),
-        PanelPiece(use="קיר אחורי", count=back_n, length_m=ceil_to(H_back, step)),
-        PanelPiece(use="קירות צד (נחתכים באלכסון)", count=2 * side_n, length_m=ceil_to(H, step)),
+        PanelPiece(use="קיר קדמי", count=math.ceil(W / cover - EPS), length_m=ceil_to(H, step)),
+        PanelPiece(use="קיר אחורי", count=math.ceil(W / cover - EPS), length_m=ceil_to(H_back, step)),
+        PanelPiece(use="קירות צד (נחתכים באלכסון)", count=2 * math.ceil(side_len / cover - EPS),
+                   length_m=ceil_to(H, step)),
     ]
-    wall_area = sum(p.count * cover * p.length_m for p in pieces)
-    add(f"wall_panel_{thickness}", wall_area,
-        f"{sum(p.count for p in pieces)} פאנלים; פתחי דלת וחלון נחתכים מהפאנלים")
+    wall_panels = sum(p.count for p in pieces)
+    wall_spare = out.add_panels(f"wall_panel_{thickness}", pieces, cover, "קירות")
 
     door = get_item("door_double" if spec.door == "double" else "door_single")
     window_items = [get_item(f"window_{w.size}") for w in spec.windows]
-    perimeter_pieces = [W, W, side_len, side_len]
-    u_pieces = perimeter_pieces * 2  # bottom track + top track
+    u_pieces = [W, W, side_len, side_len] * 2  # bottom track + top track
     u_pieces += [door["height_m"], door["height_m"], door["width_m"]]
     for w in window_items:
         u_pieces += [w["width_m"], w["width_m"], w["height_m"], w["height_m"]]
-    u_bar = get_item(f"u_profile_{thickness}")["bar_length_m"]
-    add(f"u_profile_{thickness}", bars_needed(u_pieces, u_bar, kerf),
-        "מסילה תחתונה ועליונה בהיקף + מסגרת לפתחים")
+    out.add_bars(f"u_profile_{thickness}", u_pieces, "מסילה תחתונה ועליונה בהיקף + מסגרת לפתחים")
+    out.add_bars("corner_flashing", [H] * 4, "4 פינות")
 
-    corner_bar = get_item("corner_flashing")["bar_length_m"]
-    corner_pieces = split_long([H] * 4, corner_bar, rules["flashing_overlap_m"])
-    add("corner_flashing", bars_needed(corner_pieces, corner_bar, kerf), "4 פינות")
-
-    wall_panels = sum(p.count for p in pieces)
-    add("panel_screw", packs(wall_panels * rules["wall_screws_per_panel"], 100, waste))
+    add("panel_screw", wall_panels * rules["wall_screws_per_panel"] / 100)
     perimeter = 2 * (W + D)
-    add("anchor", packs(perimeter / rules["anchor_spacing_m"], 100, waste),
-        "קיבוע המסילה התחתונה לרצפה כל 50 ס\"מ")
+    add("anchor", perimeter / rules["anchor_spacing_m"] / 100, "קיבוע המסילה התחתונה לרצפה כל 50 ס\"מ")
 
     # ---- Stage 3: roof
     roof_width = W + 2 * rules["roof_overhang_side_m"]
@@ -227,33 +265,30 @@ def calculate(spec: ShedSpec) -> ShoppingList:
         math.hypot(D, rise) + rules["roof_overhang_front_m"] + rules["roof_overhang_back_m"], step
     )
     roof_n = math.ceil(roof_width / cover - EPS)
-    pieces.append(PanelPiece(use="גג", count=roof_n, length_m=roof_len))
-    add(f"roof_panel_{thickness}", roof_n * cover * roof_len, f"{roof_n} פאנלים באורך {roof_len:g} מ'")
+    roof_pieces = [PanelPiece(use="גג", count=roof_n, length_m=roof_len)]
+    roof_spare = out.add_panels(f"roof_panel_{thickness}", roof_pieces, cover, "גג")
+    pieces += roof_pieces
+    pieces += [p for p in (wall_spare, roof_spare) if p]
 
     max_span = rules["max_roof_span_m"][thickness]
     purlins = max(0, math.ceil(D / max_span - EPS) - 1)
     if purlins:
-        purlin_bar = get_item("purlin_40x40")["bar_length_m"]
-        add("purlin_40x40", bars_needed([W] * purlins, purlin_bar, kerf),
+        out.add_bars("purlin_40x40", [W] * purlins,
             f"{purlins} מרישות: העומק גדול מהמפתח המותר ({max_span:g} מ') לפאנל {thickness} ס\"מ")
     supports = 2 + purlins
-    add("roof_screw", packs(roof_n * supports * rules["roof_screws_per_panel_per_support"], 100, waste),
+    add("roof_screw", roof_n * supports * rules["roof_screws_per_panel_per_support"] / 100,
         f"3 ברגים לכל פאנל בכל אחת מ-{supports} נקודות התמיכה")
 
-    flash_bar = get_item("roof_flashing")["bar_length_m"]
-    flash_pieces = split_long([roof_width, roof_width, roof_len, roof_len], flash_bar,
-                              rules["flashing_overlap_m"])
-    add("roof_flashing", bars_needed(flash_pieces, flash_bar, kerf), "היקף הגג")
+    out.add_bars("roof_flashing", [roof_width, roof_width, roof_len, roof_len], "היקף הגג")
 
     # ---- Stage 4: openings
     add(door["id"], 1)
     for size in ("small", "large"):
-        count = sum(1 for w in spec.windows if w.size == size)
-        add(f"window_{size}", count)
+        add(f"window_{size}", sum(1 for w in spec.windows if w.size == size))
 
     # ---- Stage 5: sealing
     flashing_length = 4 * H + 2 * roof_width + 2 * roof_len
-    add("stitch_screw", packs(flashing_length / rules["stitch_screw_spacing_m"], 100, waste),
+    add("stitch_screw", flashing_length / rules["stitch_screw_spacing_m"] / 100,
         "בורג כל 45 ס\"מ לאורך הפלשונגים")
     joints = (
         4 * H  # corners
@@ -261,24 +296,21 @@ def calculate(spec: ShedSpec) -> ShoppingList:
         + 2 * door["height_m"] + door["width_m"]
         + sum(2 * (w["width_m"] + w["height_m"]) for w in window_items)
     )
-    add("sealant", math.ceil(joints * (1 + waste) / get_item("sealant")["coverage_m"] - EPS),
-        f"כ-{joints:.1f} מ' של חיבורים לאיטום")
+    add("sealant", joints / get_item("sealant")["coverage_m"], f"כ-{joints:.1f} מ' של חיבורים לאיטום")
     if roof_n > 1:
-        overlaps = (roof_n - 1) * roof_len
-        add("butyl_tape", math.ceil(overlaps * (1 + waste) / get_item("butyl_tape")["coverage_m"] - EPS),
+        add("butyl_tape", (roof_n - 1) * roof_len / get_item("butyl_tape")["coverage_m"],
             "חפיפות בין פאנלי הגג")
-    add("foam_filler", math.ceil(2 * roof_width * (1 + waste) / get_item("foam_filler")["coverage_m"] - EPS),
-        "קצה קדמי ואחורי של הגג")
+    add("foam_filler", 2 * roof_width / get_item("foam_filler")["coverage_m"], "קצה קדמי ואחורי של הגג")
 
     # ---- totals
-    lines.sort(key=lambda line: STAGE_ORDER.index(line.stage))
+    lines = sorted(out.lines, key=lambda line: STAGE_ORDER.index(line.stage))
     stage_totals: dict[str, float] = {}
     for line in lines:
         stage_totals[line.stage] = round(stage_totals.get(line.stage, 0) + line.total_price, 2)
 
     note = (
-        "המחירים הם הערכה בלבד (מקור: knowledge/catalog.json). "
-        "בקשו הצעת מחיר מספק ועדכנו את הקטלוג."
+        "המחירים הם הערכה (פאנל קיר 5 ס\"מ: 65 ₪ למ\"ר, והשאר נגזר ממנו או מוערך). "
+        "בקשו הצעת מחיר מספק ועדכנו את knowledge/catalog.json."
         if price_source() == "estimate"
         else "המחירים לפי הקטלוג."
     )

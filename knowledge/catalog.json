@@ -1,40 +1,46 @@
 {
-  "_about": "Fixed catalog for an insulated-panel garden shed. Prices are ESTIMATES in ILS including VAT, for planning only. Replace them with a real supplier quote: edit this file, no code change needed.",
+  "_about": "Fixed catalog for an insulated-panel garden shed. Prices in ILS including VAT. Edit this file to update prices; no code change is needed.",
   "_price_source": "estimate",
+  "_price_basis": "Base price set by the project owner: 5 cm wall panel, material only, 65 ILS/m2. Thicker panels: +15% per step (7.5 cm = 75, 10 cm = 85). Roof panel = wall panel of the same thickness x 1.15. All other prices are planning estimates.",
+  "_waste_groups": "panels | bars | sheets | consumables | units. The waste percent of each group is in rules.json.",
   "items": [
-    {"id": "wall_panel_5",   "name": "פאנל מבודד לקיר, עובי 5 ס\"מ, רוחב כיסוי 1 מ', חיתוך לפי אורך", "stage": "walls", "unit": "מ\"ר", "sale_unit": 1, "price": 165},
-    {"id": "wall_panel_7.5", "name": "פאנל מבודד לקיר, עובי 7.5 ס\"מ, רוחב כיסוי 1 מ', חיתוך לפי אורך", "stage": "walls", "unit": "מ\"ר", "sale_unit": 1, "price": 190},
-    {"id": "wall_panel_10",  "name": "פאנל מבודד לקיר, עובי 10 ס\"מ, רוחב כיסוי 1 מ', חיתוך לפי אורך", "stage": "walls", "unit": "מ\"ר", "sale_unit": 1, "price": 215},
+    {"id": "wall_panel_5",   "name": "פאנל מבודד לקיר, עובי 5 ס\"מ, רוחב כיסוי 1 מ', חיתוך לפי אורך", "stage": "walls", "unit": "מ\"ר", "waste_group": "panels", "sale_unit": 1, "price": 65, "price_basis": "מחיר בסיס", "check_on_purchase": "רוחב כיסוי בפועל (1 מ' או 1.15 מ'); סיווג אש לפי ת\"י 755/921; הצהרת יצרן לפי EN 14509"},
+    {"id": "wall_panel_7.5", "name": "פאנל מבודד לקיר, עובי 7.5 ס\"מ, רוחב כיסוי 1 מ', חיתוך לפי אורך", "stage": "walls", "unit": "מ\"ר", "waste_group": "panels", "sale_unit": 1, "price": 75, "price_basis": "בסיס +15%", "check_on_purchase": "רוחב כיסוי בפועל; סיווג אש לפי ת\"י 755/921; הצהרת יצרן לפי EN 14509"},
+    {"id": "wall_panel_10",  "name": "פאנל מבודד לקיר, עובי 10 ס\"מ, רוחב כיסוי 1 מ', חיתוך לפי אורך", "stage": "walls", "unit": "מ\"ר", "waste_group": "panels", "sale_unit": 1, "price": 85, "price_basis": "בסיס +30%", "check_on_purchase": "רוחב כיסוי בפועל; סיווג אש לפי ת\"י 755/921; הצהרת יצרן לפי EN 14509"},
 
-    {"id": "roof_panel_5",   "name": "פאנל גג מבודד (איסכורית מבודדת), עובי 5 ס\"מ, רוחב כיסוי 1 מ'", "stage": "roof", "unit": "מ\"ר", "sale_unit": 1, "price": 180},
-    {"id": "roof_panel_7.5", "name": "פאנל גג מבודד (איסכורית מבודדת), עובי 7.5 ס\"מ, רוחב כיסוי 1 מ'", "stage": "roof", "unit": "מ\"ר", "sale_unit": 1, "price": 205},
-    {"id": "roof_panel_10",  "name": "פאנל גג מבודד (איסכורית מבודדת), עובי 10 ס\"מ, רוחב כיסוי 1 מ'", "stage": "roof", "unit": "מ\"ר", "sale_unit": 1, "price": 230},
+    {"id": "roof_panel_5",   "name": "פאנל גג מבודד (איסכורית מבודדת), עובי 5 ס\"מ, רוחב כיסוי 1 מ'", "stage": "roof", "unit": "מ\"ר", "waste_group": "panels", "sale_unit": 1, "price": 75, "price_basis": "פאנל קיר 5 ס\"מ x 1.15", "check_on_purchase": "רוחב כיסוי בפועל; מפתח מרבי בין תמיכות לפי היצרן; סיווג אש"},
+    {"id": "roof_panel_7.5", "name": "פאנל גג מבודד (איסכורית מבודדת), עובי 7.5 ס\"מ, רוחב כיסוי 1 מ'", "stage": "roof", "unit": "מ\"ר", "waste_group": "panels", "sale_unit": 1, "price": 86, "price_basis": "פאנל קיר 7.5 ס\"מ x 1.15", "check_on_purchase": "רוחב כיסוי בפועל; מפתח מרבי בין תמיכות לפי היצרן; סיווג אש"},
+    {"id": "roof_panel_10",  "name": "פאנל גג מבודד (איסכורית מבודדת), עובי 10 ס\"מ, רוחב כיסוי 1 מ'", "stage": "roof", "unit": "מ\"ר", "waste_group": "panels", "sale_unit": 1, "price": 98, "price_basis": "פאנל קיר 10 ס\"מ x 1.15", "check_on_purchase": "רוחב כיסוי בפועל; מפתח מרבי בין תמיכות לפי היצרן; סיווג אש"},
 
-    {"id": "u_profile_5",    "name": "פרופיל U מגולוון לפאנל 5 ס\"מ, מוט 6 מ'", "stage": "walls", "unit": "מוט 6 מ'", "bar_length_m": 6.0, "sale_unit": 1, "price": 85},
-    {"id": "u_profile_7.5",  "name": "פרופיל U מגולוון לפאנל 7.5 ס\"מ, מוט 6 מ'", "stage": "walls", "unit": "מוט 6 מ'", "bar_length_m": 6.0, "sale_unit": 1, "price": 95},
-    {"id": "u_profile_10",   "name": "פרופיל U מגולוון לפאנל 10 ס\"מ, מוט 6 מ'", "stage": "walls", "unit": "מוט 6 מ'", "bar_length_m": 6.0, "sale_unit": 1, "price": 105},
+    {"id": "u_profile_5",    "name": "פרופיל U מגולוון לפאנל 5 ס\"מ, מוט 6 מ'", "stage": "walls", "unit": "מוט 6 מ'", "waste_group": "bars", "bar_length_m": 6.0, "sale_unit": 1, "price": 85, "check_on_purchase": "רוחב פנימי מתאים לעובי הפאנל; גלוון"},
+    {"id": "u_profile_7.5",  "name": "פרופיל U מגולוון לפאנל 7.5 ס\"מ, מוט 6 מ'", "stage": "walls", "unit": "מוט 6 מ'", "waste_group": "bars", "bar_length_m": 6.0, "sale_unit": 1, "price": 95, "check_on_purchase": "רוחב פנימי מתאים לעובי הפאנל; גלוון"},
+    {"id": "u_profile_10",   "name": "פרופיל U מגולוון לפאנל 10 ס\"מ, מוט 6 מ'", "stage": "walls", "unit": "מוט 6 מ'", "waste_group": "bars", "bar_length_m": 6.0, "sale_unit": 1, "price": 105, "check_on_purchase": "רוחב פנימי מתאים לעובי הפאנל; גלוון"},
 
-    {"id": "corner_flashing","name": "פלשונג פינה חיצונית (זווית) צבוע, מוט 3 מ'", "stage": "walls", "unit": "מוט 3 מ'", "bar_length_m": 3.0, "sale_unit": 1, "price": 60},
-    {"id": "roof_flashing",  "name": "פלשונג קצה גג צבוע, מוט 3 מ'", "stage": "roof", "unit": "מוט 3 מ'", "bar_length_m": 3.0, "sale_unit": 1, "price": 70},
-    {"id": "purlin_40x40",   "name": "פרופיל מרובע מגולוון 40x40 (מרישה לתמיכת הגג), מוט 6 מ'", "stage": "roof", "unit": "מוט 6 מ'", "bar_length_m": 6.0, "sale_unit": 1, "price": 120},
+    {"id": "corner_flashing","name": "פלשונג פינה חיצונית (זווית) צבוע, מוט 3 מ'", "stage": "walls", "unit": "מוט 3 מ'", "waste_group": "bars", "bar_length_m": 3.0, "sale_unit": 1, "price": 60, "check_on_purchase": "גוון תואם לפאנל"},
+    {"id": "roof_flashing",  "name": "פלשונג קצה גג צבוע, מוט 3 מ'", "stage": "roof", "unit": "מוט 3 מ'", "waste_group": "bars", "bar_length_m": 3.0, "sale_unit": 1, "price": 70, "check_on_purchase": "גוון תואם לפאנל"},
+    {"id": "purlin_40x40",   "name": "פרופיל מרובע מגולוון 40x40 (מרישה לתמיכת הגג), מוט 6 מ'", "stage": "roof", "unit": "מוט 6 מ'", "waste_group": "bars", "bar_length_m": 6.0, "sale_unit": 1, "price": 120, "check_on_purchase": "גלוון חם"},
 
-    {"id": "panel_screw",    "name": "בורג פח קודח עם דסקית EPDM, באורך מתאים לעובי הפאנל, אריזת 100", "stage": "walls", "unit": "אריזת 100", "sale_unit": 100, "price": 90},
-    {"id": "roof_screw",     "name": "בורג גג קודח עם דסקית EPDM, באורך מתאים לעובי הפאנל, אריזת 100", "stage": "roof", "unit": "אריזת 100", "sale_unit": 100, "price": 110},
-    {"id": "stitch_screw",   "name": "בורג פח קצר עם דסקית (לפלשונגים), אריזת 100", "stage": "sealing", "unit": "אריזת 100", "sale_unit": 100, "price": 45},
-    {"id": "anchor",         "name": "בורג עץ / דיבל לקיבוע פרופיל תחתון לרצפה, אריזת 100", "stage": "walls", "unit": "אריזת 100", "sale_unit": 100, "price": 40},
+    {"id": "panel_screw",    "name": "בורג פח קודח עם דסקית EPDM, באורך מתאים לעובי הפאנל, אריזת 100", "stage": "walls", "unit": "אריזת 100", "waste_group": "consumables", "sale_unit": 100, "price": 90, "check_on_purchase": "אורך = עובי הפאנל + 2.5 ס\"מ לפחות; דסקית EPDM"},
+    {"id": "roof_screw",     "name": "בורג גג קודח עם דסקית EPDM, באורך מתאים לעובי הפאנל, אריזת 100", "stage": "roof", "unit": "אריזת 100", "waste_group": "consumables", "sale_unit": 100, "price": 110, "check_on_purchase": "אורך לפי עובי הפאנל בגל העליון; דסקית EPDM"},
+    {"id": "stitch_screw",   "name": "בורג פח קצר עם דסקית (לפלשונגים), אריזת 100", "stage": "sealing", "unit": "אריזת 100", "waste_group": "consumables", "sale_unit": 100, "price": 45, "check_on_purchase": "ראש צבוע בגוון הפלשונג"},
+    {"id": "anchor",         "name": "בורג עץ / דיבל לקיבוע פרופיל תחתון לרצפה, אריזת 100", "stage": "walls", "unit": "אריזת 100", "waste_group": "consumables", "sale_unit": 100, "price": 40, "check_on_purchase": "דיבל לבטון או בורג לעץ, לפי סוג הרצפה"},
 
-    {"id": "joist_5x10",     "name": "קורת עץ אורן מחוטא (אימפרגנציה) 5x10, אורך 4 מ'", "stage": "floor", "unit": "קורה 4 מ'", "bar_length_m": 4.0, "sale_unit": 1, "price": 75},
-    {"id": "osb_18",         "name": "לוח OSB3 עמיד לחות 18 מ\"מ, 1.22x2.44 מ'", "stage": "floor", "unit": "לוח", "sheet_area_m2": 2.9768, "sale_unit": 1, "price": 140},
-    {"id": "wood_screw",     "name": "בורג עץ 4.5x50 לרצפה, אריזת 100", "stage": "floor", "unit": "אריזת 100", "sale_unit": 100, "price": 35},
-    {"id": "leveling_pad",   "name": "רפידת פילוס פלסטיק/גומי מתחת לקורות", "stage": "floor", "unit": "יחידה", "sale_unit": 1, "price": 4},
+    {"id": "joist_5x10",     "name": "קורת עץ אורן מחוטא (אימפרגנציה) 5x10, אורך 4 מ'", "stage": "floor", "unit": "קורה 4 מ'", "waste_group": "bars", "bar_length_m": 4.0, "sale_unit": 1, "price": 75, "check_on_purchase": "חיטוי בלחץ (אימפרגנציה) לשימוש חוץ; קורה ישרה ללא סדקים"},
+    {"id": "osb_18",         "name": "לוח OSB3 עמיד לחות 18 מ\"מ, 1.22x2.44 מ'", "stage": "floor", "unit": "לוח", "waste_group": "sheets", "sheet_area_m2": 2.9768, "sale_unit": 1, "price": 140, "check_on_purchase": "סוג OSB/3 לפי EN 300 (לתנאי לחות); עובי 18 מ\"מ"},
+    {"id": "wood_screw",     "name": "בורג עץ 4.5x50 לרצפה, אריזת 100", "stage": "floor", "unit": "אריזת 100", "waste_group": "consumables", "sale_unit": 100, "price": 35, "check_on_purchase": "מגולוון או נירוסטה"},
+    {"id": "leveling_pad",   "name": "רפידת פילוס פלסטיק/גומי מתחת לקורות", "stage": "floor", "unit": "יחידה", "waste_group": "consumables", "sale_unit": 1, "price": 4, "check_on_purchase": ""},
 
-    {"id": "door_single",    "name": "דלת אלומיניום למחסן 90x200 כולל משקוף, צירים ומנעול", "stage": "openings", "unit": "יחידה", "width_m": 0.9, "height_m": 2.0, "sale_unit": 1, "price": 1400},
-    {"id": "door_double",    "name": "דלת אלומיניום כפולה למחסן 160x200 כולל משקוף, צירים ומנעול", "stage": "openings", "unit": "יחידה", "width_m": 1.6, "height_m": 2.0, "sale_unit": 1, "price": 2400},
-    {"id": "window_small",   "name": "חלון אלומיניום 60x60 כולל זכוכית", "stage": "openings", "unit": "יחידה", "width_m": 0.6, "height_m": 0.6, "sale_unit": 1, "price": 450},
-    {"id": "window_large",   "name": "חלון אלומיניום 100x60 כולל זכוכית", "stage": "openings", "unit": "יחידה", "width_m": 1.0, "height_m": 0.6, "sale_unit": 1, "price": 650},
+    {"id": "door_single",    "name": "דלת אלומיניום למחסן 90x200 כולל משקוף, צירים ומנעול", "stage": "openings", "unit": "יחידה", "waste_group": "units", "width_m": 0.9, "height_m": 2.0, "sale_unit": 1, "price": 1400, "check_on_purchase": "תו תקן ת\"י 1068 למוצרי אלומיניום; משקוף לעובי הפאנל; צירי מתכת"},
+    {"id": "door_double",    "name": "דלת אלומיניום כפולה למחסן 160x200 כולל משקוף, צירים ומנעול", "stage": "openings", "unit": "יחידה", "waste_group": "units", "width_m": 1.6, "height_m": 2.0, "sale_unit": 1, "price": 2400, "check_on_purchase": "תו תקן ת\"י 1068 למוצרי אלומיניום; משקוף לעובי הפאנל; צירי מתכת"},
+    {"id": "window_small",   "name": "חלון אלומיניום 60x60 כולל זכוכית", "stage": "openings", "unit": "יחידה", "waste_group": "units", "width_m": 0.6, "height_m": 0.6, "sale_unit": 1, "price": 450, "check_on_purchase": "תו תקן ת\"י 1068 חלק 2 (חלונות אלומיניום); מסגרת לעובי הפאנל"},
+    {"id": "window_large",   "name": "חלון אלומיניום 100x60 כולל זכוכית", "stage": "openings", "unit": "יחידה", "waste_group": "units", "width_m": 1.0, "height_m": 0.6, "sale_unit": 1, "price": 650, "check_on_purchase": "תו תקן ת\"י 1068 חלק 2 (חלונות אלומיניום); מסגרת לעובי הפאנל"},
 
-    {"id": "sealant",        "name": "חומר איטום פוליאוריטן/סיליקון לחוץ, שפופרת 300 מ\"ל", "stage": "sealing", "unit": "שפופרת", "coverage_m": 8.0, "sale_unit": 1, "price": 35},
-    {"id": "butyl_tape",     "name": "סרט בוטיל לאיטום חפיפות גג, גליל 10 מ'", "stage": "sealing", "unit": "גליל 10 מ'", "coverage_m": 10.0, "sale_unit": 1, "price": 40},
-    {"id": "foam_filler",    "name": "סרט ספוג/פילר לאטימת קצות פאנל הגג, גליל 10 מ'", "stage": "sealing", "unit": "גליל 10 מ'", "coverage_m": 10.0, "sale_unit": 1, "price": 35}
+    {"id": "sealant",        "name": "חומר איטום פוליאוריטן/סיליקון לחוץ, שפופרת 300 מ\"ל", "stage": "sealing", "unit": "שפופרת", "waste_group": "consumables", "coverage_m": 8.0, "sale_unit": 1, "price": 35, "check_on_purchase": "מיועד לשימוש חוץ ועמיד UV"},
+    {"id": "butyl_tape",     "name": "סרט בוטיל לאיטום חפיפות גג, גליל 10 מ'", "stage": "sealing", "unit": "גליל 10 מ'", "waste_group": "consumables", "coverage_m": 10.0, "sale_unit": 1, "price": 40, "check_on_purchase": ""},
+    {"id": "foam_filler",    "name": "סרט ספוג/פילר לאטימת קצות פאנל הגג, גליל 10 מ'", "stage": "sealing", "unit": "גליל 10 מ'", "waste_group": "consumables", "coverage_m": 10.0, "sale_unit": 1, "price": 35, "check_on_purchase": "פרופיל תואם לגלי הגג"},
+
+    {"id": "safety_gloves",  "name": "כפפות עבודה עמידות לחיתוך (זוג)", "stage": "safety", "unit": "זוג", "waste_group": "units", "sale_unit": 1, "price": 25, "check_on_purchase": "עמידות לחיתוך לפי EN 388"},
+    {"id": "safety_glasses", "name": "משקפי מגן", "stage": "safety", "unit": "יחידה", "waste_group": "units", "sale_unit": 1, "price": 20, "check_on_purchase": "לפי EN 166"},
+    {"id": "ear_protection", "name": "אוזניות מגן לרעש", "stage": "safety", "unit": "יחידה", "waste_group": "units", "sale_unit": 1, "price": 45, "check_on_purchase": ""}
   ]
 }

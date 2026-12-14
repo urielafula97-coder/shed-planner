@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pydantic import ValidationError
 
 from . import calculator, guide, llm
+from .catalog import load_rules
 from .models import STAGE_NAMES_HE, ShedSpec, ShoppingList
 
 MAX_TOOL_ROUNDS = 4  # deterministic limit on the agent loop per user message
@@ -29,6 +30,7 @@ SYSTEM_PROMPT = """\
 - חלונות: כמה, איזה גודל (קטן 60x60 או גדול 100x60) ובאיזה קיר. אפשר גם בלי חלונות.
 - רצפה: רצפת עץ (קורות ו-OSB), או שהמחסן עומד על משטח בטון קיים בלי רצפה.
 יש ברירות מחדל שאפשר להציע: עובי פאנל 5 ס"מ (אפשר 7.5 או 10), שיפוע גג 10%.
+שאל גם אם יש למשתמש ציוד בטיחות (כפפות עמידות לחיתוך, משקפי מגן, אוזניות). אם יש, include_safety_gear=false.
 
 כללים:
 - שאל לכל היותר שתי שאלות בכל הודעה, קצר וברור, עם דוגמה לערך מקובל.
@@ -36,10 +38,16 @@ SYSTEM_PROMPT = """\
 - כשכל המידע ידוע, קרא לכלי calculate_shopping_list עם המפרט המלא.
 - אם המשתמש משנה משהו, קרא שוב לכלי עם המפרט המלא המעודכן.
 
-## אחרי החישוב
+## אחרי החישוב: להכווין את המשתמש לקנות את הכמות הנכונה
 - לעולם אל תחשב ואל תעריך בעצמך כמויות, מחירים או מידות. כל מספר מגיע רק מהכלי.
-- הטבלה המלאה מוצגת למשתמש ליד השיחה. אל תעתיק אותה. כתוב סיכום קצר: עלות כוללת, עלות לכל שלב,
-  אזהרות היתר בנייה, ותזכורת שהמחירים הם הערכה שכדאי לעדכן לפי הצעת מחיר מספק.
+- הטבלה המלאה מוצגת למשתמש ליד השיחה. אל תעתיק אותה. כתוב סיכום קצר:
+  1. עלות כוללת ועלות לכל שלב. אפשר לקנות שלב אחרי שלב, לפי הסדר.
+  2. למה קונים יותר מהנדרש נטו: הכלי מחזיר לכל קבוצת חומרים את אחוז הפחת והטעות, ואת העיגול ליחידות
+     שנמכרות בשוק (מוט 6 מ', לוח 1.22x2.44, אריזת 100). הסבר את זה במשפט או שניים, עם דוגמה אחת מהרשימה.
+  3. הפאנלים נחתכים במפעל לפי אורך: אמור למשתמש למסור לספק את רשימת "פאנלים להזמנה", כולל הרזרבה.
+  4. מה לבדוק בקנייה (תקנים): ציין את שתיים-שלוש הבדיקות החשובות מהשדה check_on_purchase.
+  5. אזהרות היתר בנייה.
+  6. תזכורת שהמחירים הם הערכה, ושכדאי לבקש הצעת מחיר מספק.
 - אם הכלי מחזיר שגיאות, הסבר אותן במילים פשוטות ושאל איך לתקן.
 
 ## שאלות התקנה, בטיחות והיתרים
@@ -83,6 +91,8 @@ TOOLS = [
                     "windows": {"type": "array", "items": WINDOW_SCHEMA, "description": "Empty list for no windows"},
                     "floor": {"type": "string", "enum": ["osb_on_joists", "existing_slab"],
                               "description": "osb_on_joists = wooden floor; existing_slab = no floor, stands on concrete"},
+                    "include_safety_gear": {"type": "boolean",
+                                            "description": "true unless the user already has safety gear. Default true"},
                 },
                 "required": ["width_m", "depth_m", "height_m", "door", "windows", "floor"],
             },
@@ -108,11 +118,20 @@ TOOLS = [
 
 def summarize_for_llm(result: ShoppingList) -> dict:
     """A compact version of the result for the LLM's context."""
+    waste = load_rules()["waste_percent"]
     return {
         "ok": True,
         "total_price_ils": result.total_price,
         "stage_totals_ils": {STAGE_NAMES_HE[k]: v for k, v in result.stage_totals.items()},
-        "items": [f"{line.name}: {line.quantity:g} {line.unit}" for line in result.lines],
+        "items": [
+            {"name": line.name, "net": line.net_quantity, "buy": line.quantity, "unit": line.unit,
+             "why": line.note, "check_on_purchase": line.check_on_purchase}
+            for line in result.lines
+        ],
+        "waste_percent_by_group": {
+            "panels (spare panels)": waste["panels"], "profiles, flashings, joists": waste["bars"],
+            "OSB boards": waste["sheets"], "screws, sealant, tapes": waste["consumables"],
+        },
         "panels_to_order": [f"{p.use}: {p.count} x {p.length_m:g} m" for p in result.panel_pieces],
         "permit_warnings": result.warnings,
         "price_note": result.price_note,

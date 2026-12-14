@@ -5,10 +5,11 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 PanelThickness = Literal["5", "7.5", "10"]
-Stage = Literal["floor", "walls", "roof", "openings", "sealing"]
+Stage = Literal["safety", "floor", "walls", "roof", "openings", "sealing"]
 
-STAGE_ORDER: list[Stage] = ["floor", "walls", "roof", "openings", "sealing"]
+STAGE_ORDER: list[Stage] = ["safety", "floor", "walls", "roof", "openings", "sealing"]
 STAGE_NAMES_HE: dict[str, str] = {
+    "safety": "לפני שמתחילים: ציוד בטיחות",
     "floor": "שלב 1: רצפה",
     "walls": "שלב 2: קירות",
     "roof": "שלב 3: גג",
@@ -55,19 +56,30 @@ class ShedSpec(BaseModel):
             "existing_slab = the shed stands on an existing concrete slab, no floor"
         ),
     )
+    include_safety_gear: bool = Field(
+        default=True, description="Add safety gear (gloves, glasses, ear protection) to the list"
+    )
 
 
 class ShoppingLine(BaseModel):
-    """One line of the shopping list."""
+    """One line of the shopping list.
+
+    net_quantity is what the shed needs exactly; quantity is what to buy:
+    net plus the waste margin of the item's group, rounded up to sale units.
+    Both are in the item's sale unit.
+    """
 
     stage: Stage
     item_id: str
     name: str
+    net_quantity: float
     quantity: float
     unit: str
+    waste_percent: float
     unit_price: float
     total_price: float
     note: str = ""
+    check_on_purchase: str = ""
 
 
 class PanelPiece(BaseModel):

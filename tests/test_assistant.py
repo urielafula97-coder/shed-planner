@@ -81,6 +81,8 @@ def test_guide_search_finds_right_sections():
     assert guide.search("איך חותכים פאנל")[0].title == "חיתוך פאנלים"
     assert guide.search("צריך היתר")[0].title == "פטור מהיתר בנייה"
     assert guide.search("בטיחות")[0].title == "בטיחות"
+    assert guide.search("תקן לחלונות")[0].title == "תקנים ובדיקות בקנייה"
+    assert guide.search("כמה פחת להוסיף")[0].title == "פחת ומרווח טעות"
 
 
 def test_long_history_is_trimmed_at_a_user_message():

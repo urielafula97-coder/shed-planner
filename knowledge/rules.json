@@ -24,7 +24,10 @@
 
   "saw_kerf_m": 0.005,
   "flashing_overlap_m": 0.1,
-  "waste_factor": 0.10,
+  "_waste_note": "Extra quantity for cutting waste and mistakes, by waste group (catalog.json). Chosen by the project owner. panels: spare panels = round(count x 5%); bars and sheets: on the number of bars/sheets; consumables: on the counted quantity; units (door, window, safety gear): none.",
+  "waste_percent": {"panels": 5, "bars": 10, "sheets": 10, "consumables": 15, "units": 0},
+
+  "safety_gear": {"safety_gloves": 2, "safety_glasses": 2, "ear_protection": 1},
 
   "limits": {
     "width_m": [1.0, 4.0],
