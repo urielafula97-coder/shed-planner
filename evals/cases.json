@@ -1,0 +1,41 @@
+[
+  {
+    "name": "complete description",
+    "messages": ["אני רוצה מחסן 2 על 3 מטר, הקיר עם הדלת 3 מטר, גובה 2.1, דלת אחת וחלון קטן בקיר שמאל, עם רצפת עץ. עובי 5 ושיפוע רגיל זה בסדר."],
+    "expect_list": true,
+    "expect_spec": {"width_m": 3, "depth_m": 2, "height_m": 2.1, "door": "single", "floor": "osb_on_joists", "windows_count": 1}
+  },
+  {
+    "name": "missing information triggers questions",
+    "messages": ["מחסן קטן לכלי גינה, 1.5 על 1.5"],
+    "expect_list": false
+  },
+  {
+    "name": "missing information, then answers",
+    "messages": [
+      "מחסן קטן לכלי גינה, 1.5 על 1.5",
+      "גובה 2.1, דלת רגילה, בלי חלונות, עומד על משטח בטון קיים. ברירות המחדל בסדר."
+    ],
+    "expect_list": true,
+    "expect_spec": {"width_m": 1.5, "depth_m": 1.5, "height_m": 2.1, "door": "single", "floor": "existing_slab", "windows_count": 0}
+  },
+  {
+    "name": "too-low wall is caught by code and explained",
+    "messages": ["מחסן 3 על 2, הקיר הקדמי 3 מטר, גובה 2 מטר בדיוק, דלת אחת, בלי חלונות, רצפת עץ, ברירות מחדל בסדר"],
+    "expect_list": false,
+    "expect_reply_contains": "2.05"
+  },
+  {
+    "name": "big shed needs a permit",
+    "messages": ["מחסן 3 על 3, גובה 2.5, דלת כפולה, בלי חלונות, עומד על משטח בטון קיים, ברירות מחדל בסדר"],
+    "expect_list": true,
+    "expect_spec": {"width_m": 3, "depth_m": 3, "height_m": 2.5, "door": "double", "floor": "existing_slab", "windows_count": 0},
+    "expect_reply_contains": "היתר"
+  },
+  {
+    "name": "installation question uses the guide",
+    "messages": ["איך חותכים פאנל מבודד? אפשר עם משחזת?"],
+    "expect_list": false,
+    "expect_reply_contains": "משחזת"
+  }
+]
