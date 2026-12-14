@@ -83,6 +83,8 @@ def test_guide_search_finds_right_sections():
     assert guide.search("בטיחות")[0].title == "בטיחות"
     assert guide.search("תקן לחלונות")[0].title == "תקנים ובדיקות בקנייה"
     assert guide.search("כמה פחת להוסיף")[0].title == "פחת ומרווח טעות"
+    assert guide.search("קרקע בוצית")[0].title == "תנאי שטח ומקרים מיוחדים"
+    assert "מידע שאין במדריך" in [s.title for s in guide.search("כמה זמן לוקח לבנות")]
 
 
 def test_long_history_is_trimmed_at_a_user_message():

@@ -28,7 +28,8 @@ GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:ge
 DEFAULT_MODEL = {"gemini": "gemini-flash-latest", "openai": "gpt-4o-mini"}
 DEFAULT_FALLBACK_MODEL = "gemini-flash-lite-latest"  # lighter model, used when the main one is overloaded
 RETRY_STATUS = {429, 500, 503}  # busy or temporary errors: worth trying again
-RETRY_WAITS = [2, 5]  # seconds to wait before the 2nd and 3rd try of each model
+RETRY_WAITS = [3, 10, 20]  # seconds to wait before each retry of a model
+TIMEOUT_SECONDS = 120  # long answers with tools can take a while on a busy day
 TEMPERATURE = 0.2  # low: consistent answers, few inventions; not 0, so questions sound natural
 
 
@@ -167,7 +168,7 @@ def from_gemini_response(data: dict) -> GeminiMessage:
 
 def _post_gemini(url: str, body: dict, transport=None) -> httpx.Response:
     headers = {"x-goog-api-key": os.getenv("LLM_API_KEY", "").strip()}
-    with httpx.Client(timeout=60, transport=transport) as client:
+    with httpx.Client(timeout=TIMEOUT_SECONDS, transport=transport) as client:
         return client.post(url, headers=headers, json=body)
 
 
@@ -180,7 +181,8 @@ def _error_text(response: httpx.Response) -> str:
 
 def _chat_gemini(messages: list[dict], tools: list[dict] | None, transport=None,
                  sleep=time.sleep) -> GeminiMessage:
-    """Call Gemini. If the model is busy (429/500/503), wait and try again;
+    """Call Gemini. If the model is busy (429/500/503) or does not answer in
+    time, wait and try again;
     after that, try the fallback model. Other errors (bad key, bad request)
     are raised at once, because trying again will not help."""
     body = to_gemini_request(messages, tools)
@@ -192,7 +194,11 @@ def _chat_gemini(messages: list[dict], tools: list[dict] | None, transport=None,
         for wait in [0] + RETRY_WAITS:
             if wait:
                 sleep(wait)
-            response = _post_gemini(url, body, transport)
+            try:
+                response = _post_gemini(url, body, transport)
+            except httpx.TransportError as error:  # timeout or lost connection: worth retrying
+                last_error = f"Gemini ({model}): {type(error).__name__}: {error}"
+                continue
             if response.status_code == 200:
                 return from_gemini_response(response.json())
             last_error = f"Gemini {response.status_code} ({model}): {_error_text(response)}"

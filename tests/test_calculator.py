@@ -59,8 +59,15 @@ def test_easy_transport_uses_short_panels(scenario_1):
 
 def test_easy_transport_still_needs_5m_for_long_roof():
     spec = ShedSpec(width_m=3, depth_m=3, height_m=2.5, door="double", panel_preference="easy_transport")
-    roof = [p for p in calculator.calculate(spec).panel_plan if p.use == "גג"]
+    result = calculator.calculate(spec)
+    roof = [p for p in result.panel_plan if p.use == "גג"]
     assert roof[0].stock_length_m == 5.0                       # 3.35 m roof strips
+    assert result.easy_transport_needs_long_panels
+
+
+def test_long_panel_flag_looks_at_the_easy_plan(scenario_1):
+    # edge case 8: the cheapest plan uses 5 m panels, but easy transport needs none
+    assert not calculator.calculate(scenario_1).easy_transport_needs_long_panels
 
 
 def test_spare_panel_rounding():

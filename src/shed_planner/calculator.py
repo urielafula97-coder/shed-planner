@@ -409,8 +409,13 @@ def calculate(spec: ShedSpec, compare_panels: bool = True) -> ShoppingList:
     )
     if compare_panels:
         result.panel_cost_by_preference[pref] = panel_cost(result)
+        easy = result
         for other in ("cheapest", "easy_transport"):
             if other != pref:
                 alt = calculate(spec.model_copy(update={"panel_preference": other}), compare_panels=False)
                 result.panel_cost_by_preference[other] = panel_cost(alt)
+                if other == "easy_transport":
+                    easy = alt
+        limit = rules["easy_transport_max_m"]
+        result.easy_transport_needs_long_panels = any(p.stock_length_m > limit + EPS for p in easy.panel_plan)
     return result

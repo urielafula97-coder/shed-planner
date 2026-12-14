@@ -110,6 +110,9 @@ class ShoppingList(BaseModel):
     total_price: float
     warnings: list[str]
     panel_plan: list[PanelCut]
+    easy_transport_needs_long_panels: bool = Field(
+        default=False, description="True if even easy_transport needs panels longer than 3 m"
+    )
     panel_cost_by_preference: dict[str, float] = Field(
         default_factory=dict, description="Panel cost under each panel_preference, to compare"
     )

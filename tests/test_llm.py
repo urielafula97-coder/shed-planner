@@ -89,7 +89,7 @@ def test_busy_model_is_retried_then_fallback(monkeypatch):
     message = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
                                transport=httpx.MockTransport(handler), sleep=waits.append)
     assert message.content == "תשובה"
-    assert sum("main-model" in u for u in urls) == 3      # first try + 2 retries
+    assert sum("main-model" in u for u in urls) == 1 + len(llm.RETRY_WAITS)
     assert "small-model" in urls[-1]
     assert waits == llm.RETRY_WAITS
 
@@ -108,3 +108,18 @@ def test_bad_key_is_not_retried(monkeypatch):
     except llm.LLMError:
         pass
     assert len(calls) == 1
+
+
+def test_timeout_is_retried(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "AQ.test-key")
+    calls = []
+
+    def handler(request):
+        calls.append(1)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("timed out", request=request)
+        return httpx.Response(200, json=text_reply("תשובה"))
+
+    message = llm._chat_gemini([{"role": "user", "content": "hi"}], None,
+                               transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    assert message.content == "תשובה" and len(calls) == 2
